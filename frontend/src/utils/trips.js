@@ -30,6 +30,8 @@ export function tripNotices(trip, alerts) {
         text: byId.get(impact.alert_ids[0])?.title ?? impact.description,
         scope: impact.scope,
         kind: byId.get(impact.alert_ids[0])?.disruption_type,
+        // The engine's schedule already contains planned work, so it needs no second warning.
+        included: Boolean(trip.includesPlannedWork && byId.get(impact.alert_ids[0])?.is_planned),
       });
     });
     return Array.from(notices.values());
@@ -46,7 +48,7 @@ export function tripNotices(trip, alerts) {
 }
 
 /** Station notices (a closed entrance, say) do not change whether the train works. */
-export const affectsService = (notice) => notice.kind !== "other";
+export const affectsService = (notice) => notice.kind !== "other" && !notice.included;
 
 /** The quickest option with no service-affecting notice, when this trip has one. */
 export function suggestAlternative(trip, trips) {

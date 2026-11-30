@@ -343,7 +343,8 @@ h2 {
   background: var(--surface);
 }
 
-.station-marker--destination {
+.station-marker--destination,
+.station-marker--commute-destination {
   border-radius: 3px;
   background: var(--accent);
 }
@@ -1757,4 +1758,178 @@ main.main--map {
 
 .nearby-trains li > strong {
   margin-left: auto;
+}
+
+/* ---- Plan B: step-free trips and commute calendar ---- */
+
+.step-free-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--muted-strong);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.elevator-summary {
+  margin: 10px 0 0;
+  color: var(--muted-strong);
+  font-size: 15px;
+  text-align: left;
+}
+
+.elevator-summary--warn {
+  color: #ffd27a;
+}
+
+.elevator-summary--good {
+  color: #7fd69a;
+}
+
+.elevator-risk {
+  margin-top: 16px;
+}
+
+.commute-page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding-bottom: 32px;
+}
+
+.commute-tabs,
+.weekday-picker,
+.commute-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.commute-tab {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+}
+
+.commute-tab small {
+  color: var(--muted);
+}
+
+.commute-tab--on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.commute-form {
+  margin-bottom: 20px;
+}
+
+.weekday-picker {
+  padding: 0;
+  border: 0;
+}
+
+.weekday {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.weekday--on {
+  border-color: var(--accent);
+  color: var(--text);
+  background: var(--accent-soft);
+}
+
+.weekday input {
+  position: absolute;
+  opacity: 0;
+}
+
+.weekday:focus-within {
+  outline: 2px solid var(--accent-hover);
+  outline-offset: 2px;
+}
+
+.commute-days,
+.commute-day__alerts {
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.commute-day {
+  margin-bottom: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-soft);
+  border-left: 4px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.commute-day--good {
+  border-left-color: #4fae72;
+}
+
+.commute-day--warn {
+  border-left-color: #e0a63a;
+}
+
+.commute-day--bad {
+  border-left-color: var(--danger);
+}
+
+.commute-day__top,
+.commute-day__trip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.commute-day__top {
+  justify-content: space-between;
+}
+
+.commute-day p {
+  margin: 8px 0 0;
+  color: var(--muted-strong);
+  font-size: 16px;
+}
+
+.commute-day summary {
+  margin-top: 8px;
+  color: #62bff0;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.commute-day__alerts li {
+  margin-top: 8px;
+  color: var(--muted-strong);
+  font-size: 15px;
+  white-space: pre-line;
+}
+
+.trip-source-note {
+  margin: 0 28px 12px;
+}
+
+.elevator-risk .elevator-summary {
+  margin: 0 0 12px;
+}
+
+.elevator-risk summary {
+  color: #62bff0;
+  font-size: 15px;
+  cursor: pointer;
 }

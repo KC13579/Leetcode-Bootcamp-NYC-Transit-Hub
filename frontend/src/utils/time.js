@@ -87,6 +87,29 @@ export function dayOptions(now = new Date()) {
   });
 }
 
+/** "Today" or "Sat, Dec 5" for a YYYY-MM-DD New York calendar day. */
+export function calendarDayLabel(day, now = new Date()) {
+  const label = new Intl.DateTimeFormat(LOCALE, {
+    timeZone: "UTC",
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(`${day}T00:00:00Z`));
+  return day === newYork(now).day ? `Today, ${label}` : label;
+}
+
+/** Every quarter hour of a day, without a date. */
+export function clockOptions() {
+  return Array.from({ length: (24 * 60) / SLOT_MINUTES }, (_, index) => {
+    const hour = Math.floor((index * SLOT_MINUTES) / 60);
+    const minute = pad((index * SLOT_MINUTES) % 60);
+    return {
+      value: `${pad(hour)}:${minute}`,
+      label: `${hour % 12 || 12}:${minute} ${hour < 12 ? "AM" : "PM"}`,
+    };
+  });
+}
+
 /** Quarter-hour choices, without past times or ones a clock change skips. */
 export function timeOptions(day, now = new Date()) {
   if (!day) return [];

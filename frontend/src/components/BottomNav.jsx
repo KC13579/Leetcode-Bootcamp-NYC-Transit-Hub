@@ -5,6 +5,11 @@ const TABS = [
     icon: "M4 19 9 5l6 14 5-9M4 19h16",
   },
   {
+    id: "commute",
+    label: "Commute",
+    icon: "M4 6h16v14H4zM4 10h16M8 3v4m8-4v4M8 14h3m2 0h3",
+  },
+  {
     id: "status",
     label: "Status",
     icon: "M12 4v9m0 4v.5M10.3 4.9 2.8 18a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 4.9a2 2 0 0 0-3.4 0Z",

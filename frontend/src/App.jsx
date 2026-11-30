@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { getServiceStatus, getStations, getTripImpacts, planTrip } from "./api/client";
+import { getServiceStatus, getStations, getTripImpacts, planItineraries, planTrip } from "./api/client";
 import BottomNav from "./components/BottomNav";
+import CommutePage from "./components/CommutePage";
 import LineDetails from "./components/LineDetails";
 import NearbyStations from "./components/NearbyStations";
 import RouteOptions from "./components/RouteOptions";
@@ -13,16 +14,13 @@ import StationPicker from "./components/StationPicker";
 import TransitMap from "./components/TransitMap";
 import TripDetails from "./components/TripDetails";
 import TripTiming from "./components/TripTiming";
-import { createMockTrips } from "./data/mockTrips";
-import { adaptPlannedTrips } from "./data/tripAdapter";
+import { adaptItineraries, adaptPlannedTrips } from "./data/tripAdapter";
 import { useFavorites } from "./state/favorites";
 import { newYorkDate, timeOptions } from "./utils/time";
 import { alertsFromStatus, suggestAlternative, tripNotices } from "./utils/trips";
 
 const STATUS_REFRESH_MS = 60_000;
-// Demo routes are invented, so they never appear in a production build by accident.
-const DEMO_TRIPS = import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_TRIPS === "true";
-const TAB_ROOTS = { plan: "search", status: "status", saved: "saved" };
+const TAB_ROOTS = { plan: "search", commute: "commute", status: "status", saved: "saved" };
 
 function useServiceStatus() {
   const [state, setState] = useState({ status: "loading", data: null, loadedAt: null });
@@ -48,8 +46,12 @@ function useServiceStatus() {
   return { state, reload };
 }
 
-const locationOf = (item) =>
-  item.kind === "place" ? { place_id: item.place_id } : { station_id: item.id };
+const locationOf = (item) => {
+  if (item.kind !== "place") return { station_id: item.id };
+  return item.latitude == null
+    ? { place_id: item.place_id }
+    : { latitude: item.latitude, longitude: item.longitude };
+};
 
 export default function App() {
   const { favorites } = useFavorites();
@@ -60,6 +62,7 @@ export default function App() {
   const [destination, setDestination] = useState(null);
   const [plan, setPlan] = useState({ status: "idle", trips: [], notice: null });
   const [timing, setTiming] = useState({ mode: "now", day: "", time: "" });
+  const [stepFree, setStepFree] = useState(false);
   const planRequest = useRef(0);
   const { state: serviceStatus, reload: reloadStatus } = useServiceStatus();
 
@@ -67,6 +70,7 @@ export default function App() {
   const [tab, setTab] = useState("plan");
   const [stacks, setStacks] = useState({
     plan: [{ view: "search" }],
+    commute: [{ view: "commute" }],
     status: [{ view: "status" }],
     saved: [{ view: "saved" }],
   });
@@ -146,12 +150,21 @@ export default function App() {
       const at = timing.mode === "now" ? null : newYorkDate(timing.day, timing.time).toISOString();
       const when =
         timing.mode === "arrive" ? { arrival_time: at } : timing.mode === "depart" ? { departure_time: at } : {};
-      const response = await planTrip(locationOf(origin), locationOf(destination), when);
-      const planned = adaptPlannedTrips(response, origin, destination);
+      const places = [locationOf(origin), locationOf(destination)];
+      let planned;
+      let note = null;
+      if (places.some((place) => place.place_id) && !stepFree) {
+        // Without coordinates only Google can place the address.
+        planned = adaptPlannedTrips(await planTrip(...places, when), origin, destination);
+      } else {
+        const response = await planItineraries(...places, { ...when, stepFree });
+        planned = adaptItineraries(response, origin, destination);
+        note = response.note;
+      }
       const ready = {
         status: "ready",
         trips: planned,
-        notice: planned.length ? null : "No transit routes were found between these places.",
+        notice: note ?? (planned.length ? null : "No transit routes were found between these places."),
       };
       update(ready);
       const impacts = await Promise.all(
@@ -159,23 +172,14 @@ export default function App() {
       );
       update({ ...ready, trips: planned.map((trip, index) => ({ ...trip, impacts: impacts[index] })) });
     } catch (error) {
-      const bothStations = origin.kind !== "place" && destination.kind !== "place";
-      if (DEMO_TRIPS && error.code === "google_not_configured" && bothStations) {
-        update({
-          status: "ready",
-          trips: createMockTrips(origin, destination),
-          notice: "Demo routes: live trip planning turns on when the server has a Google Maps key.",
-        });
-      } else {
-        update({
-          status: "error",
-          trips: [],
-          notice:
-            error.code === "google_not_configured"
-              ? "Trip planning is not available on this server."
-              : error.detail || "Routes could not be planned right now. Please try again.",
-        });
-      }
+      update({
+        status: "error",
+        trips: [],
+        notice:
+          error.code === "google_not_configured"
+            ? "Address search is not available on this server. Choose a station instead."
+            : error.detail || "Routes could not be planned right now. Please try again.",
+      });
     }
   }
 
@@ -280,6 +284,15 @@ export default function App() {
                     </button>
                   </div>
 
+                  <label className="step-free-toggle">
+                    <input
+                      type="checkbox"
+                      checked={stepFree}
+                      onChange={(event) => setStepFree(event.target.checked)}
+                    />
+                    Step-free route (elevators only)
+                  </label>
+
                   {sameStation && (
                     <p className="form-error">Start and destination must be different.</p>
                   )}
@@ -330,6 +343,8 @@ export default function App() {
             onOpenLine={openLine}
           />
         )}
+
+        {page.view === "commute" && <CommutePage stations={stations} savedIds={savedStationIds} />}
 
         {page.view === "status" && (
           <ServiceStatus

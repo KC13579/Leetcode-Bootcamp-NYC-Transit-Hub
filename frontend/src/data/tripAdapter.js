@@ -130,3 +130,58 @@ export function adaptPlannedTrips(response, origin, destination) {
     };
   });
 }
+
+function itineraryStep(segment, index, segments) {
+  const step = segmentToStep(segment, index, segments);
+  if (step.type === "transfer") step.waitDuration = Math.round(segment.wait_seconds / 60);
+  if (step.type === "subway") {
+    Object.assign(step, {
+      stops: segment.stop_names,
+      express: segment.express,
+      live: segment.live,
+      departureTime: segment.departure_time,
+      arrivalTime: segment.arrival_time,
+    });
+  }
+  return { ...step, path: segment.path };
+}
+
+/** Convert POST /api/trips/itineraries into the trip shape the UI renders. */
+export function adaptItineraries(response, origin, destination) {
+  const options = response?.itineraries ?? [];
+  const fewest = Math.min(...options.map((item) => item.transfer_count));
+  const fastest = Math.min(...options.map((item) => item.duration_seconds));
+  const weakest = options.map((item) => item.single_points_of_failure);
+  const sturdiest = Math.min(...weakest.map((count) => count ?? Infinity));
+
+  return options.map((item, index) => {
+    let label = `Option ${index + 1}`;
+    if (item.duration_seconds === fastest) label = "Fastest";
+    else if (index === 0) label = "Best match";
+    else if (item.transfer_count === fewest && options[0].transfer_count > fewest) label = "Fewer transfers";
+    else if (item.single_points_of_failure === sturdiest && weakest[0] > sturdiest) label = "Fewer single elevators";
+    const walking = item.segments
+      .filter((segment) => segment.mode === "walking")
+      .reduce((total, segment) => total + segment.duration_seconds, 0);
+    return {
+      id: `itinerary-${index}`,
+      label,
+      source: "engine",
+      duration: minutes(item.duration_seconds),
+      departureTime: item.departure_time,
+      arrivalTime: item.arrival_time,
+      lines: Array.from(new Set(item.lines)),
+      walking: Math.round(walking / 60),
+      transfers: item.transfer_count,
+      live: item.live,
+      includesPlannedWork: response.includes_planned_work,
+      elevators: item.elevators,
+      singlePoints: item.single_points_of_failure,
+      origin,
+      destination,
+      steps: item.segments.map(itineraryStep),
+      path: [],
+      route: item,
+    };
+  });
+}

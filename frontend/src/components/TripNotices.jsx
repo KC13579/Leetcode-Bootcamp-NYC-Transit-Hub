@@ -12,7 +12,7 @@ export default function TripNotices({ notices }) {
       <div>
         <span aria-hidden="true">!</span>
         <strong>
-          {notice.lines.join(", ")} · {SCOPES[notice.scope] ?? SCOPES.unknown}
+          {notice.lines.join(", ")} · {notice.included ? "Planned work, usually already in these times" : (SCOPES[notice.scope] ?? SCOPES.unknown)}
         </strong>
       </div>
       <p>{cleanAlertText(notice.text)}</p>
