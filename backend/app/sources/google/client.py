@@ -20,7 +20,9 @@ class GoogleClient:
         """Call a Google API using server credentials and return sanitized provider errors."""
         if not self.settings.google_maps_api_key:
             raise APIError(
-                503, "Google Maps is not configured. Set GOOGLE_MAPS_API_KEY."
+                503,
+                "Google Maps is not configured. Set GOOGLE_MAPS_API_KEY.",
+                code="google_not_configured",
             )
         try:
             response = await self.http.request(
@@ -39,7 +41,11 @@ class GoogleClient:
         if response.status_code == 404:
             raise APIError(404, "Place not found.")
         if response.status_code == 429:
-            raise APIError(503, "Google Maps quota is temporarily unavailable.")
+            raise APIError(
+                503,
+                "Google Maps quota is temporarily unavailable.",
+                code="google_quota",
+            )
         if response.status_code == 400:
             raise APIError(
                 422,

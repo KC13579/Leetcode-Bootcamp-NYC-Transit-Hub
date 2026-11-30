@@ -1,7 +1,9 @@
 import asyncio
 import json
 import time
+from collections import defaultdict
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 import httpx
 
@@ -9,10 +11,17 @@ from backend.app.config import Settings
 from backend.app.core.errors import APIError
 
 
+# How long an expired copy may stand in while the source is failing.
+REALTIME_STALE_SECONDS = 120
+STATIC_STALE_SECONDS = 24 * 60 * 60
+
+
 @dataclass
 class _CacheEntry:
     value: bytes
     expires_at: float
+    fetched_at: datetime
+    stale_until: float
 
 
 class MTAClient:
@@ -30,7 +39,7 @@ class MTAClient:
             headers={"User-Agent": "NYC-Transit-Hub-Class-Project/0.1"},
         )
         self._cache: dict[str, _CacheEntry] = {}
-        self._lock = asyncio.Lock()
+        self._locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     async def close(self) -> None:
         """Close the shared HTTP client and release its network resources."""
@@ -38,7 +47,9 @@ class MTAClient:
 
     async def get_stations_csv(self) -> str:
         """Download cached MTA station metadata as Unicode CSV text."""
-        data = await self._get(self.settings.mta_stations_url, ttl_seconds=6 * 60 * 60)
+        data = await self._get(
+            self.settings.mta_stations_url, 6 * 60 * 60, STATIC_STALE_SECONDS
+        )
         return data.decode("utf-8-sig")
 
     def forget_stations_csv(self) -> None:
@@ -49,18 +60,21 @@ class MTAClient:
         """Download and cache the MTA static GTFS ZIP archive."""
         return await self._get(
             self.settings.mta_static_gtfs_url,
-            ttl_seconds=6 * 60 * 60,
+            6 * 60 * 60,
+            STATIC_STALE_SECONDS,
         )
 
     async def get_feed(self, feed_path: str) -> bytes:
         """Download a short-lived cached MTA real-time feed."""
         url = f"{self.settings.mta_feed_base_url}/{feed_path}"
-        return await self._get(url, ttl_seconds=20)
+        return await self._get(url, 20, REALTIME_STALE_SECONDS)
 
     async def get_json_feed(self, feed_path: str, ttl_seconds: int = 20) -> list[dict]:
         """Download and validate an MTA equipment JSON feed."""
         payload = await self._get(
-            f"{self.settings.mta_feed_base_url}/{feed_path}", ttl_seconds
+            f"{self.settings.mta_feed_base_url}/{feed_path}",
+            ttl_seconds,
+            REALTIME_STALE_SECONDS,
         )
         try:
             rows = json.loads(payload)
@@ -72,19 +86,33 @@ class MTAClient:
         except (ValueError, TypeError) as exc:
             raise APIError(502, "MTA returned invalid equipment data.") from exc
 
-    async def _get(self, url: str, ttl_seconds: int) -> bytes:
-        """Retrieve cached source bytes or fetch them under the shared download lock."""
-        now = time.monotonic()
+    def feed_fetched_at(self, feed_path: str) -> datetime | None:
+        """Return when a feed was really downloaded, even if a stale copy is being served."""
+        entry = self._cache.get(f"{self.settings.mta_feed_base_url}/{feed_path}")
+        return entry.fetched_at if entry else None
+
+    async def _get(self, url: str, ttl_seconds: int, stale_seconds: int) -> bytes:
+        """Retrieve cached bytes or download once per URL, tolerating brief source failures."""
         cached = self._cache.get(url)
-        if cached and cached.expires_at > now:
+        if cached and cached.expires_at > time.monotonic():
             return cached.value
 
-        async with self._lock:
+        async with self._locks[url]:
             cached = self._cache.get(url)
             if cached and cached.expires_at > time.monotonic():
                 return cached.value
-            response = await self._client.get(url)
-            response.raise_for_status()
-            value = response.content
-            self._cache[url] = _CacheEntry(value, time.monotonic() + ttl_seconds)
-            return value
+            try:
+                response = await self._client.get(url)
+                response.raise_for_status()
+            except httpx.HTTPError:
+                if cached and cached.stale_until > time.monotonic():
+                    return cached.value
+                raise
+            now = time.monotonic()
+            self._cache[url] = _CacheEntry(
+                response.content,
+                now + ttl_seconds,
+                datetime.now(UTC),
+                now + ttl_seconds + stale_seconds,
+            )
+            return response.content

@@ -80,7 +80,7 @@ class AccessibilityRepository:
         return StationAccessibility(
             station_id=station_id,
             equipment=equipment,
-            updated_at=datetime.now(UTC),
+            updated_at=self.client.feed_fetched_at("nyct%2Fnyct_ene.json"),
             equipment_status_complete=False,
             note="Equipment absent from the outage feed has unknown live status; ADA status describes station design, not a guaranteed step-free path.",
         )

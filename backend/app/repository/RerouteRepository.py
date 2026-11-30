@@ -1,24 +1,28 @@
-import csv
+import asyncio
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from io import BytesIO, TextIOWrapper
-from zipfile import ZipFile, BadZipFile
+from typing import Literal
+from zipfile import BadZipFile
+from zoneinfo import ZoneInfo
 
-from google.transit import gtfs_realtime_pb2
 from google.protobuf.message import DecodeError
+from google.transit import gtfs_realtime_pb2
 
-from backend.app.core.constants import ROUTE_ALIASES
+from backend.app.core.constants import canonical_route
 from backend.app.core.errors import APIError
 from backend.app.sources.mta.client import MTAClient
 from backend.app.sources.mta.realtime import feed_paths_for_routes
+from backend.app.sources.mta.schedule import Schedule, direction_of, parse_schedule
 
 
 @dataclass
 class PatternEvidence:
     trip_id: str
     direction: str | None
-    normal_stops: list[str] | None
+    # Scheduled sequences this trip may follow, and whether they are its own or its line's.
+    normal_patterns: set[tuple[str, ...]]
+    basis: Literal["trip", "pattern", "none"]
     listed_stops: list[str]
     skipped_stops: list[str]
     canceled: bool
@@ -29,14 +33,16 @@ class RerouteRepository:
     def __init__(self, client: MTAClient):
         """Store the dependencies and initialize the state required by this component."""
         self.client = client
-        self._normal: dict[str, list[str]] = {}
+        self._schedule = Schedule()
         self._expires_at = 0.0
+        self._lock = asyncio.Lock()
 
     async def find_patterns(
         self, route_id: str, direction: str | None
     ) -> list[PatternEvidence]:
-        """Return trip-pattern evidence while distinguishing explicit changes from incomplete data."""
-        await self._load_normal_patterns()
+        """Pair each running trip on a line with the schedule it can be compared to."""
+        schedule = await self._load_schedule()
+        today = datetime.now(ZoneInfo("America/New_York")).strftime("%Y%m%d")
         result = []
         for path in sorted(feed_paths_for_routes([route_id])):
             payload = await self.client.get_feed(path)
@@ -55,11 +61,8 @@ class RerouteRepository:
                     continue
                 update = entity.trip_update
                 trip = update.trip
-                if ROUTE_ALIASES.get(trip.route_id, trip.route_id) != route_id:
+                if canonical_route(trip.route_id) != route_id:
                     continue
-                trip_direction = (
-                    str(trip.direction_id) if trip.HasField("direction_id") else None
-                )
                 listed = [
                     item.stop_id
                     for item in update.stop_time_update
@@ -70,51 +73,50 @@ class RerouteRepository:
                     for item in update.stop_time_update
                     if item.stop_id and item.schedule_relationship == 1
                 ]
-                if trip_direction is None:
-                    suffixes = {stop[-1:] for stop in listed + skipped}
-                    trip_direction = (
-                        "0" if suffixes == {"N"} else "1" if suffixes == {"S"} else None
-                    )
+                canceled = trip.schedule_relationship == 3
+                if not (listed or skipped or canceled):
+                    # The trip has finished; nothing remains to compare.
+                    continue
+                trip_direction = (
+                    str(trip.direction_id)
+                    if trip.HasField("direction_id")
+                    else direction_of(listed + skipped)
+                )
                 if direction is not None and trip_direction != direction:
                     continue
+                day = trip.start_date or today
+                patterns = schedule.trip_candidates(trip.trip_id, day)
+                basis: Literal["trip", "pattern", "none"] = "trip"
+                if not patterns and trip_direction is not None:
+                    patterns = schedule.line_patterns(route_id, trip_direction, day)
+                    basis = "pattern"
                 result.append(
                     PatternEvidence(
                         trip.trip_id,
                         trip_direction,
-                        self._normal.get(trip.trip_id),
+                        patterns,
+                        basis if patterns else "none",
                         listed,
                         skipped,
-                        trip.schedule_relationship == 3,
+                        canceled,
                         updated,
                     )
                 )
         return result
 
-    async def _load_normal_patterns(self) -> None:
-        """Cache scheduled stop sequences for exact trip-ID comparisons."""
+    async def _load_schedule(self) -> Schedule:
+        """Parse the static schedule off the event loop and cache it for six hours."""
         if time.monotonic() < self._expires_at:
-            return
-        payload = await self.client.get_static_gtfs()
-        try:
-            grouped = {}
-            with ZipFile(BytesIO(payload)) as archive:
-                if "stop_times.txt" not in archive.namelist():
-                    self._normal = {}
-                    self._expires_at = time.monotonic() + 3600
-                    return
-                with archive.open("stop_times.txt") as stream:
-                    for row in csv.DictReader(
-                        TextIOWrapper(stream, encoding="utf-8-sig")
-                    ):
-                        grouped.setdefault(row["trip_id"], []).append(
-                            (int(row["stop_sequence"]), row["stop_id"])
-                        )
-            self._normal = {
-                trip: [stop for _, stop in sorted(stops)]
-                for trip, stops in grouped.items()
-            }
+            return self._schedule
+        async with self._lock:
+            if time.monotonic() < self._expires_at:
+                return self._schedule
+            payload = await self.client.get_static_gtfs()
+            try:
+                self._schedule = await asyncio.to_thread(parse_schedule, payload)
+            except (BadZipFile, KeyError, ValueError) as exc:
+                raise APIError(
+                    502, "MTA returned invalid static stop-sequence data."
+                ) from exc
             self._expires_at = time.monotonic() + 21600
-        except (BadZipFile, KeyError, ValueError) as exc:
-            raise APIError(
-                502, "MTA returned invalid static stop-sequence data."
-            ) from exc
+            return self._schedule

@@ -35,9 +35,10 @@ async def get_arrivals(
     station_id: str,
     service: ArrivalDependency,
     limit: int = Query(default=20, ge=1, le=100),
+    per_route: int | None = Query(default=None, ge=1, le=20),
 ) -> list[Arrival]:
     """Return upcoming arrivals after station matching, time filtering, deduplication and sorting."""
-    arrivals = await service.get_arrivals(station_id, limit)
+    arrivals = await service.get_arrivals(station_id, limit, per_route)
     if arrivals is None:
         raise HTTPException(status_code=404, detail="Station not found")
     return arrivals

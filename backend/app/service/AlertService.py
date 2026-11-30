@@ -1,10 +1,31 @@
 from datetime import UTC, datetime
 
-from backend.app.core.constants import ROUTE_ALIASES
+from backend.app.core.constants import canonical_route
+from backend.app.core.errors import APIError
 from backend.app.models import ServiceAlert
 from backend.app.repository.AlertRepository import AlertRepository
 from backend.app.repository.StationRepository import StationRepository
 from backend.app.sources.mta.alerts import MTAAlert
+
+# Matched in order against MTA's alert type, e.g. "Planned - Part Suspended".
+ALERT_TYPE_WORDS = (
+    ("part suspend", "part_suspension"),
+    ("suspend", "suspension"),
+    ("rerout", "reroute"),
+    ("skipped", "skip"),
+    ("delay", "delay"),
+    ("slow speed", "delay"),
+    ("reduced service", "delay"),
+    ("express to local", "service_change"),
+    ("local to express", "service_change"),
+    ("boarding change", "service_change"),
+    ("extra transfer", "service_change"),
+    ("schedule", "service_change"),
+    ("no midday service", "service_change"),
+    ("no overnight service", "service_change"),
+    ("no weekend service", "service_change"),
+    ("trains", "service_change"),
+)
 
 
 class AlertService:
@@ -28,13 +49,11 @@ class AlertService:
             alerts = [
                 item
                 for item in alerts
-                if route.upper() in item.routes or not item.routes
+                if canonical_route(route) in item.routes or not item.routes
             ]
         if station_id:
             station = self.stations.get(station_id)
             if station is None:
-                from backend.app.core.errors import APIError
-
                 raise APIError(404, "Station not found")
             alerts = [
                 item
@@ -73,7 +92,7 @@ class AlertService:
                 if (canonical_id := self.stations.resolve_stop_id(stop_id))
             }
         )
-        routes = sorted({ROUTE_ALIASES.get(route, route) for route in item.routes})
+        routes = sorted({canonical_route(route) for route in item.routes})
         return ServiceAlert(
             id=item.id,
             cause=item.cause,
@@ -85,7 +104,11 @@ class AlertService:
                 if item.route_scoped
                 else ("station" if station_ids else "unknown")
             ),
-            disruption_type=self._disruption_type(item.effect, item.title),
+            disruption_type=self._disruption_type(
+                item.effect, item.title, item.alert_type
+            ),
+            alert_type=item.alert_type,
+            is_planned=(item.alert_type or "").startswith("Planned"),
             title=item.title,
             description=item.description,
             routes=routes,
@@ -96,13 +119,21 @@ class AlertService:
         )
 
     @staticmethod
-    def _disruption_type(effect: str, title: str) -> str:
-        """Classify the reported service effect without inventing a numeric delay."""
-        if effect == "NO_SERVICE":
+    def _disruption_type(effect: str, title: str, alert_type: str | None = None) -> str:
+        """Classify the disruption, preferring MTA's alert type over generic fields and wording."""
+        kind = (alert_type or "").casefold()
+        if kind:
+            return next(
+                (result for word, result in ALERT_TYPE_WORDS if word in kind), "other"
+            )
+        if effect == "NO_SERVICE" or "suspend" in title.casefold():
             return "suspension"
         if effect == "DETOUR" or "rerout" in title.casefold():
             return "reroute"
-        if effect in {"SIGNIFICANT_DELAYS", "REDUCED_SERVICE"}:
+        if (
+            effect in {"SIGNIFICANT_DELAYS", "REDUCED_SERVICE"}
+            or "delay" in title.casefold()
+        ):
             return "delay"
         if effect in {"STOP_MOVED", "MODIFIED_SERVICE"}:
             return "service_change"
