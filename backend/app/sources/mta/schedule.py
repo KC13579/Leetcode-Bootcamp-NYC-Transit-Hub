@@ -3,11 +3,11 @@ import sys
 from bisect import bisect_left
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date
 from io import BytesIO, TextIOWrapper
 from zipfile import ZipFile
 
 from backend.app.core.constants import canonical_route
+from backend.app.sources.mta.calendar import ServiceCalendar
 
 Stops = tuple[str, ...]
 
@@ -20,26 +20,7 @@ class Schedule:
     # Realtime-style keys ("000600_1..S03R") sorted for prefix search: (key, service, stops).
     by_realtime_key: list[tuple[str, str, Stops]] = field(default_factory=list)
     by_line: dict[tuple[str, str, str], set[Stops]] = field(default_factory=dict)
-    weekly: dict[str, tuple[set[int], str, str]] = field(default_factory=dict)
-    exceptions: dict[str, dict[str, str]] = field(default_factory=dict)
-
-    def services_on(self, day: str) -> set[str]:
-        """Return the service IDs running on a YYYYMMDD date, including holiday exceptions."""
-        try:
-            weekday = date(int(day[:4]), int(day[4:6]), int(day[6:8])).weekday()
-        except ValueError:
-            return set()
-        active = {
-            service
-            for service, (days, start, end) in self.weekly.items()
-            if weekday in days and start <= day <= end
-        }
-        for service, kind in self.exceptions.get(day, {}).items():
-            if kind == "1":
-                active.add(service)
-            else:
-                active.discard(service)
-        return active
+    calendar: ServiceCalendar = field(default_factory=ServiceCalendar)
 
     def trip_candidates(self, trip_id: str, day: str) -> set[Stops]:
         """Find scheduled sequences for a realtime trip, whose ID may be a truncated key."""
@@ -47,7 +28,7 @@ class Schedule:
             return {self.by_trip_id[trip_id]}
         if "_" not in trip_id:
             return set()
-        services = self.services_on(day)
+        services = self.calendar.services_on(day)
         found: set[Stops] = set()
         index = bisect_left(self.by_realtime_key, (trip_id,))
         while index < len(self.by_realtime_key):
@@ -62,7 +43,7 @@ class Schedule:
     def line_patterns(self, route: str, direction: str, day: str) -> set[Stops]:
         """Return every stop sequence a line runs in one direction on a date."""
         patterns: set[Stops] = set()
-        for service in self.services_on(day):
+        for service in self.calendar.services_on(day):
             patterns |= self.by_line.get((route, direction, service), set())
         return patterns
 
@@ -97,26 +78,10 @@ def parse_schedule(payload: bytes) -> Schedule:
             sequence = tuple(stop for _, stop in sorted(stops))
             schedule.by_trip_id[trip_id] = unique.setdefault(sequence, sequence)
 
-        weekdays = (
-            "monday",
-            "tuesday",
-            "wednesday",
-            "thursday",
-            "friday",
-            "saturday",
-            "sunday",
-        )
         for row in rows("calendar.txt"):
-            days = {i for i, name in enumerate(weekdays) if row[name] == "1"}
-            schedule.weekly[row["service_id"]] = (
-                days,
-                row["start_date"],
-                row["end_date"],
-            )
+            schedule.calendar.add_week(row)
         for row in rows("calendar_dates.txt"):
-            schedule.exceptions.setdefault(row["date"], {})[row["service_id"]] = row[
-                "exception_type"
-            ]
+            schedule.calendar.add_exception(row)
         for row in rows("trips.txt"):
             sequence = schedule.by_trip_id.get(row["trip_id"])
             service = row.get("service_id")

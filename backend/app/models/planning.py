@@ -54,6 +54,8 @@ class TripSegment(BaseModel):
     boarding_station_id: str | None = None
     alighting_station_id: str | None = None
     polyline: str | None = None
+    # Every station passed, in order, when the planner knows the stopping pattern.
+    station_ids: list[str] | None = None
 
 
 class TripRoute(BaseModel):

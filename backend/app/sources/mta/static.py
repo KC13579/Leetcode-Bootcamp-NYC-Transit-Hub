@@ -15,6 +15,8 @@ class MTAStationRow:
     north_direction_label: str | None
     south_direction_label: str | None
     ada: str | None = None
+    ada_north: bool = False
+    ada_south: bool = False
 
 
 def parse_station_rows(csv_text: str) -> list[MTAStationRow]:
@@ -29,6 +31,8 @@ def parse_station_rows(csv_text: str) -> list[MTAStationRow]:
             MTAStationRow(
                 complex_id=complex_id,
                 stop_id=stop_id,
+                ada_north=(row.get("ADA Northbound") or "").strip() == "1",
+                ada_south=(row.get("ADA Southbound") or "").strip() == "1",
                 ada=(row.get("ADA") or "").strip() or None,
                 name=(row.get("Stop Name") or "Unknown station").strip(),
                 borough=(row.get("Borough") or "").strip(),
