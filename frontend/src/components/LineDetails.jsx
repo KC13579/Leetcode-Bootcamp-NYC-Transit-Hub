@@ -6,10 +6,9 @@ import {
   STATUS_TONES,
   causeLabel,
   cleanAlertText,
-  dateTimeLabel,
   disruptionKind,
-  timeLabel,
 } from "../utils/alerts";
+import { dateTimeLabel, timeLabel } from "../utils/time";
 import FavoriteButton from "./FavoriteButton";
 import LineBadge from "./LineBadge";
 
@@ -17,7 +16,8 @@ const STATUS_MEANING = {
   "Good Service": "No active problems are reported for this line.",
   Delays: "Trains are running, but expect longer waits and slower trips.",
   Rerouted: "Some trains run on a different path. Check which stops are skipped or added.",
-  Suspended: "Part or all of this line is not running. Plan another route.",
+  Suspended: "This line is not running. Plan another route.",
+  "Part Suspended": "Part of this line is not running. Check whether your stations are affected.",
   "Service Change": "Trains are running with planned changes. Read the notices before you ride.",
   Unknown: "Current status could not be confirmed from the MTA feed.",
 };
@@ -70,6 +70,7 @@ function AlertCard({ alert, route, stationsById, onOpenStation }) {
     <li className="line-alert">
       <div className="station-alert__top">
         <span className={`status-chip status-chip--${info.tone}`}>{info.label}</span>
+        {alert.is_planned && <span className="status-chip status-chip--muted">Planned work</span>}
         {alert.is_stale && <span className="status-chip status-chip--warn">May be outdated</span>}
       </div>
       <strong className="line-alert__title">{cleanAlertText(alert.title)}</strong>
@@ -129,6 +130,8 @@ function RerouteSection({ route, stationsById, onOpenStation }) {
     (item) => item.skipped_station_ids?.length || item.added_station_ids?.length,
   );
 
+  const unknown = (reroutes.data ?? []).filter((item) => item.trip_id && item.basis === "none").length;
+
   // Merge trips that skip/add the same stations so riders see one entry per pattern.
   const merged = useMemo(() => {
     const groups = new Map();
@@ -146,7 +149,8 @@ function RerouteSection({ route, stationsById, onOpenStation }) {
         <h2 id="reroute-title">Reroutes &amp; skipped stops</h2>
       </div>
       <p className="station-section__note">
-        Compares trains running now with the published schedule.
+        Compares trains running now with the published schedule. Planned work is often already
+        in that schedule, so check the notices above too.
       </p>
       {reroutes.status === "loading" && (
         <p className="station-section__message station-section__message--muted">Checking live trains…</p>
@@ -156,9 +160,14 @@ function RerouteSection({ route, stationsById, onOpenStation }) {
           Live reroute data could not be loaded.
         </p>
       )}
-      {reroutes.status === "ready" && merged.length === 0 && (
+      {reroutes.status === "ready" && merged.length === 0 && unknown === 0 && (
         <p className="station-section__summary">
-          No running {route} trains show skipped or added stops compared with the schedule.
+          No difference from the published schedule was found for {route} trains running now.
+        </p>
+      )}
+      {unknown > 0 && (
+        <p className="station-section__summary">
+          {unknown} {route} train{unknown === 1 ? "" : "s"} could not be compared, so changes may be missing here.
         </p>
       )}
       {merged.length > 0 && (
@@ -187,7 +196,11 @@ function RerouteSection({ route, stationsById, onOpenStation }) {
                 </p>
               )}
               {item.evidence_status !== "confirmed" && (
-                <p className="equipment-item__detail">Partial data: some stops could not be confirmed.</p>
+                <p className="equipment-item__detail">
+                  {item.basis === "pattern"
+                    ? "Compared with the line's usual route, not this exact train."
+                    : "Partial data: some stops could not be confirmed."}
+                </p>
               )}
             </li>
           ))}
@@ -206,7 +219,7 @@ export default function LineDetails({ route, statusItem, stations, onBack, onOpe
   );
   const status = statusItem?.status ?? "Unknown";
   const items = alerts.data ?? [];
-  const order = ["suspension", "reroute", "delay", "skip", "service_change", "other"];
+  const order = ["suspension", "part_suspension", "reroute", "delay", "skip", "service_change", "other"];
   const sorted = [...items].sort(
     (a, b) => order.indexOf(disruptionKind(a)) - order.indexOf(disruptionKind(b)),
   );

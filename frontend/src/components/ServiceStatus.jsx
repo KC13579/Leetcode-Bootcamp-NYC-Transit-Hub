@@ -1,7 +1,8 @@
-import { LINE_GROUPS, STATUS_TONES, timeLabel } from "../utils/alerts";
+import { LINE_GROUPS, STATUS_TONES } from "../utils/alerts";
+import { timeLabel } from "../utils/time";
 import LineBadge from "./LineBadge";
 
-const PROBLEM_ORDER = ["Suspended", "Rerouted", "Delays"];
+const PROBLEM_ORDER = ["Suspended", "Part Suspended", "Rerouted", "Delays"];
 
 function LineRow({ item, onSelectLine }) {
   return (

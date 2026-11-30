@@ -85,7 +85,9 @@ class TripService:
                     )
                 )
                 raw_route = line.get("nameShort") or line.get("name")
-                route = ROUTE_ALIASES.get(raw_route, raw_route) if raw_route else None
+                route = (
+                        ROUTE_ALIASES.get(raw_route, raw_route) if raw_route else None
+                    )
                 stops = details.get("stopDetails", {})
                 boarding = stops.get("departureStop", {})
                 alighting = stops.get("arrivalStop", {})

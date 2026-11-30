@@ -1,4 +1,4 @@
-from backend.app.core.constants import ROUTE_ALIASES
+from backend.app.core.constants import canonical_route
 from backend.app.models.planning import Favorite, FavoriteKind
 from backend.app.repository.FavoriteRepository import FavoriteRepository
 from backend.app.repository.StationRepository import StationRepository
@@ -28,7 +28,7 @@ class FavoriteService:
         # Deletion must still work after a station or route disappears from the upstream catalog.
         """Idempotently remove a favorite without affecting another user."""
         target = (
-            ROUTE_ALIASES.get(target_id.upper(), target_id.upper())
+            canonical_route(target_id)
             if kind == "route"
             else target_id
         )

@@ -1,6 +1,6 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
-from backend.app.controllers.dependencies import TripDependency
+from backend.app.controllers.dependencies import TripDependency, limit_trips
 from backend.app.models.planning import (
     TripImpact,
     TripImpactRequest,
@@ -19,7 +19,12 @@ router = APIRouter(
 )
 
 
-@router.post("/plan", response_model=TripPlanResponse)
+@router.post(
+    "/plan",
+    response_model=TripPlanResponse,
+    dependencies=[Depends(limit_trips)],
+    responses={429: {"description": "Too many requests from this client."}},
+)
 async def plan_trip(body: TripPlanRequest, service: TripDependency) -> TripPlanResponse:
     """Plan transit alternatives for the validated origin, destination and travel time."""
     return await service.compute_routes(body)

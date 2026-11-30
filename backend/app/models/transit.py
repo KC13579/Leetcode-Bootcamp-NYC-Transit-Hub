@@ -26,6 +26,7 @@ class Arrival(BaseModel):
     arrival_time: datetime
     minutes_away: int
     trip_id: str
+    express: bool = False
 
 
 class ServiceAlert(BaseModel):
@@ -43,6 +44,8 @@ class ServiceAlert(BaseModel):
     updated_at: datetime | None = None
     is_stale: bool = False
     scope: str = "line"
+    alert_type: str | None = None
+    is_planned: bool = False
 
 
 class ServiceStatus(BaseModel):

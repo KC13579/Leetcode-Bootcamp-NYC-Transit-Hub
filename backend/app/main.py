@@ -11,6 +11,7 @@ from google.protobuf.message import DecodeError
 from backend.app.controllers.router import router
 from backend.app.container import build_services
 from backend.app.core.errors import APIError
+from backend.app.core.ratelimit import RateLimiter
 from backend.app.config import get_settings
 from backend.app.sources.mta.client import MTAClient
 from backend.app.sources.google.client import GoogleClient
@@ -27,6 +28,8 @@ async def lifespan(app: FastAPI):
     app.state.firebase = firebase
     app.state.google = google
     app.state.services = build_services(client, google, firebase)
+    app.state.place_limiter = RateLimiter(120)
+    app.state.trip_limiter = RateLimiter(20)
     worker = None
     try:
         if settings.notifications_enabled:
@@ -78,7 +81,10 @@ async def api_error_handler(_: Request, exception: APIError) -> JSONResponse:
     """Return a structured domain error and the Bearer challenge for authentication failures."""
     return JSONResponse(
         status_code=exception.status_code,
-        content={"detail": exception.detail},
+        content={
+            "detail": exception.detail,
+            **({"code": exception.code} if exception.code else {}),
+        },
         headers=(
             {"WWW-Authenticate": "Bearer"} if exception.status_code == 401 else None
         ),

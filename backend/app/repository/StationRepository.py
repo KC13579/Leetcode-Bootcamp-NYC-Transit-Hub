@@ -16,6 +16,7 @@ class StationRepository:
         self._client = client
         self._stations: dict[str, Station] = {}
         self._stop_to_station: dict[str, str] = {}
+        self._labels: dict[str, tuple[str | None, str | None]] = {}
         self._lock = asyncio.Lock()
 
     async def ensure_loaded(self) -> None:
@@ -40,6 +41,7 @@ class StationRepository:
 
         stations: dict[str, Station] = {}
         aliases: dict[str, str] = {}
+        labels: dict[str, tuple[str | None, str | None]] = {}
         for complex_id, rows in grouped.items():
             canonical_id = f"mta-complex:{complex_id}"
             names = list(dict.fromkeys(row.name for row in rows))
@@ -81,6 +83,10 @@ class StationRepository:
                 ),
             )
             stations[canonical_id] = station
+            for row in rows:
+                pair = (row.north_direction_label, row.south_direction_label)
+                for suffix in ("", "N", "S"):
+                    labels[f"{row.stop_id}{suffix}"] = pair
             for stop_id in stop_ids:
                 aliases[stop_id] = canonical_id
                 aliases[f"{stop_id}N"] = canonical_id
@@ -88,6 +94,7 @@ class StationRepository:
 
         self._stations = stations
         self._stop_to_station = aliases
+        self._labels = labels
 
     def get(self, station_id: str) -> Station | None:
         """Read a canonical station from the loaded in-memory index."""
@@ -96,6 +103,10 @@ class StationRepository:
     def resolve_stop_id(self, stop_id: str) -> str | None:
         """Translate an MTA platform or parent-stop ID into a canonical station ID."""
         return self._stop_to_station.get(stop_id)
+
+    def direction_labels(self, stop_id: str) -> tuple[str | None, str | None]:
+        """Return the north and south labels of one platform, not of the whole complex."""
+        return self._labels.get(stop_id, (None, None))
 
     def search(self, query: str = "", limit: int = 100) -> list[Station]:
         """Search the loaded station index and return name-sorted matching stations."""

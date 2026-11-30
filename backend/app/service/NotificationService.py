@@ -1,4 +1,4 @@
-from backend.app.core.constants import ROUTE_ALIASES
+from backend.app.core.constants import canonical_route
 import asyncio
 import hashlib
 import json
@@ -56,7 +56,7 @@ class NotificationService:
     ) -> None:
         """Idempotently remove the verified user's notification preference."""
         target = (
-            ROUTE_ALIASES.get(target_id.upper(), target_id.upper())
+            canonical_route(target_id)
             if kind == "route"
             else target_id
         )

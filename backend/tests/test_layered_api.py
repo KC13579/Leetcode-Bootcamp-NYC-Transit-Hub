@@ -5,6 +5,7 @@ import hashlib
 from copy import deepcopy
 
 from backend.app.core.errors import APIError
+from backend.app.core.ratelimit import RateLimiter
 from backend.app.sources.google.client import GoogleClient
 from backend.app.config import get_settings
 from io import BytesIO
@@ -504,4 +505,25 @@ def test_google_error_mapping_empty_routes_and_timeout(client, monkeypatch):
 def test_reroute_input_validation_and_no_false_changes(client):
     assert client.get("/api/routes/FAKE/reroutes").status_code == 404
     assert client.get("/api/routes/1/reroutes?direction=bad").status_code == 422
-    assert client.get("/api/routes/1/reroutes").json() == []
+    # Without a schedule the trips stay visible as unknown, never as changed.
+    for pattern in client.get("/api/routes/1/reroutes").json():
+        assert pattern["basis"] == "none"
+        assert pattern["evidence_status"] == "unknown"
+        assert pattern["skipped_station_ids"] is None
+        assert pattern["added_station_ids"] is None
+
+
+def test_paid_google_endpoints_are_rate_limited_per_client(client):
+    main.app.state.trip_limiter = RateLimiter(1)
+    assert client.post("/api/trips/plan", json=TRIP).status_code == 200
+    response = client.post("/api/trips/plan", json=TRIP)
+    assert response.status_code == 429
+    assert response.json()["code"] == "rate_limited"
+    # Impact analysis uses only public MTA data and is not limited.
+    assert client.post("/api/trips/impacts", json={}).status_code == 422
+
+
+def test_missing_google_key_has_a_machine_readable_code(client):
+    main.app.state.google.settings = replace(get_settings(), google_maps_api_key="")
+    assert client.get("/api/places/p").json()["code"] == "google_not_configured"
+

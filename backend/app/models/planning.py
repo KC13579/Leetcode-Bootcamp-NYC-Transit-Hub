@@ -109,6 +109,8 @@ class ReroutePattern(BaseModel):
     added_station_ids: list[str] | None = None
     alert_ids: list[str]
     evidence_status: Literal["confirmed", "partial", "unknown"]
+    # What the trip was compared with: its own schedule, its line's usual patterns, or nothing.
+    basis: Literal["trip", "pattern", "none"] = "none"
 
 
 class Favorite(BaseModel):

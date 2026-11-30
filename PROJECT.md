@@ -44,7 +44,7 @@ Station pages should show:
 Users should eventually be able to create accounts and save
 frequently used stations and transit services.
 
-Firebase will be added later; it is NOT part of the initial backend setup.
+Firebase is optional; without it, favorites stay on the device.
 
 ## External Data
 
@@ -128,9 +128,9 @@ architectural layer.
 
 ## Current Status
 
-The repository is currently essentially empty.
+Trip planning, live arrivals, service status, reroute evidence,
+accessibility, nearby stations and favorites are implemented. The map
+uses Leaflet and OpenStreetMap instead of Google Maps JavaScript.
+Push notifications exist in the backend only.
 
-We are establishing the project architecture before implementing
-features.
-
-Do NOT assume that proposed architecture is final.
+See `docs/IMPROVEMENT_PLAN.md` for conventions and remaining work.

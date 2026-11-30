@@ -109,6 +109,21 @@ NotificationDependency = Annotated[
 ]
 
 
+def _client_host(request: Request) -> str:
+    """Identify the caller by connection address; forwarded headers can be forged."""
+    return request.client.host if request.client else "unknown"
+
+
+def limit_places(request: Request) -> None:
+    """Limit place-search calls because each one may be billed."""
+    request.app.state.place_limiter.check(_client_host(request))
+
+
+def limit_trips(request: Request) -> None:
+    """Limit route-planning calls because each one may be billed."""
+    request.app.state.trip_limiter.check(_client_host(request))
+
+
 bearer = HTTPBearer(auto_error=False, scheme_name="FirebaseIDToken")
 
 

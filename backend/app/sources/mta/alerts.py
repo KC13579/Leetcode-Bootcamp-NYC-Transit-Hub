@@ -1,6 +1,9 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from google.protobuf.empty_pb2 import Empty
+from google.protobuf.message import DecodeError
+from google.protobuf.unknown_fields import UnknownFieldSet
 from google.transit import gtfs_realtime_pb2
 
 
@@ -17,6 +20,7 @@ class MTAAlert:
     cause: str | None = None
     direction_ids: tuple[str, ...] = ()
     route_scoped: bool = True
+    alert_type: str | None = None
 
 
 def _text(translated_string: object) -> str | None:
@@ -29,6 +33,26 @@ def _text(translated_string: object) -> str | None:
         None,
     )
     return english or translations[0].text
+
+
+def _mercury_alert_type(alert: object) -> str | None:
+    """Read MTA's own alert type from the Mercury extension.
+
+    MTA leaves the standard GTFS effect and cause unset. The type is field 3 of
+    extension 1001, which the standard bindings keep as an unknown field.
+    """
+    for extension in UnknownFieldSet(alert):
+        if extension.field_number != 1001 or not isinstance(extension.data, bytes):
+            continue
+        message = Empty()
+        try:
+            message.ParseFromString(extension.data)
+            for field in UnknownFieldSet(message):
+                if field.field_number == 3 and isinstance(field.data, bytes):
+                    return field.data.decode("utf-8").strip() or None
+        except (DecodeError, UnicodeDecodeError):
+            return None
+    return None
 
 
 def _as_datetime(timestamp: int) -> datetime | None:
@@ -89,6 +113,7 @@ def parse_active_alerts(
                     )
                 ),
                 route_scoped=any(not item.stop_id for item in alert.informed_entity),
+                alert_type=_mercury_alert_type(alert),
                 title=title,
                 description=_text(alert.description_text),
                 routes=tuple(routes),

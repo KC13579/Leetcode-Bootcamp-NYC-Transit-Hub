@@ -16,6 +16,9 @@ FEEDS_BY_ROUTE = {
 }
 
 
+ALL_FEEDS = frozenset(FEEDS_BY_ROUTE.values())
+
+
 @dataclass(frozen=True)
 class MTAArrival:
     route: str

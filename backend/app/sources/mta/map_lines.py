@@ -3,11 +3,11 @@ from csv import DictReader
 from io import BytesIO, TextIOWrapper
 from zipfile import ZipFile
 
+from backend.app.core.constants import EXPRESS_ROUTES
 from backend.app.models import MapLine, MapNetwork
 
 
 DEFAULT_LINE_COLOR = "#8A8A8A"
-ROUTE_ALIASES = {"6X": "6", "7X": "7", "FX": "F"}
 
 
 def _rows(archive: ZipFile, filename: str) -> list[dict[str, str]]:
@@ -80,7 +80,7 @@ def parse_map_network(
     for shape_id, sequenced_points in shape_points.items():
         route_id = shape_route_ids[shape_id]
         route, color = route_details[route_id]
-        route = ROUTE_ALIASES.get(route, route)
+        route = EXPRESS_ROUTES.get(route, route)
         points = [(lat, lon) for _, lat, lon in sorted(sequenced_points)]
         if len(points) < 2:
             continue

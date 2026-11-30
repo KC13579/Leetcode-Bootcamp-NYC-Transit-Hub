@@ -7,6 +7,7 @@ import {
   getStationArrivals,
 } from "../api/client";
 import { cleanAlertText } from "../utils/alerts";
+import { dateTimeLabel, timeLabel } from "../utils/time";
 import FavoriteButton from "./FavoriteButton";
 import LineBadge from "./LineBadge";
 
@@ -14,24 +15,6 @@ const ARRIVALS_REFRESH_MS = 30_000;
 const MAX_TIMES_PER_ROUTE = 3;
 // Borough codes used in MTA's static station data.
 const BOROUGHS = { M: "Manhattan", Bk: "Brooklyn", Bx: "Bronx", Q: "Queens", SI: "Staten Island" };
-
-function timeLabel(value) {
-  if (!value) return null;
-  return new Date(value).toLocaleTimeString([], {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-function dateTimeLabel(value) {
-  if (!value) return null;
-  return new Date(value).toLocaleString([], {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
 
 /**
  * Load one backend resource for a station. Each section of the page uses its
@@ -80,18 +63,21 @@ function SectionMessage({ children, tone = "muted" }) {
 function groupArrivals(arrivals) {
   const directions = new Map();
   arrivals.forEach((arrival) => {
-    if (!directions.has(arrival.direction)) {
-      directions.set(arrival.direction, {
+    // Lines in one complex can share "Northbound" but head to different places.
+    const key = `${arrival.direction}|${arrival.destination ?? ""}`;
+    if (!directions.has(key)) {
+      directions.set(key, {
+        key,
         direction: arrival.direction,
         destination: arrival.destination,
         routes: new Map(),
       });
     }
-    const group = directions.get(arrival.direction);
+    const group = directions.get(key);
     if (!group.routes.has(arrival.route)) group.routes.set(arrival.route, []);
     group.routes.get(arrival.route).push(arrival);
   });
-  return Array.from(directions.values());
+  return Array.from(directions.values()).sort((a, b) => a.direction.localeCompare(b.direction));
 }
 
 function ArrivalsSection({ stationId }) {
@@ -130,7 +116,7 @@ function ArrivalsSection({ stationId }) {
       {groups.length > 0 && (
         <div className="arrival-groups">
           {groups.map((group) => (
-            <div className="arrival-group" key={group.direction}>
+            <div className="arrival-group" key={group.key}>
               <h3>
                 {group.direction}
                 {group.destination && <span> · {group.destination}</span>}
@@ -142,12 +128,13 @@ function ArrivalsSection({ stationId }) {
                     <span className="arrival-row__times">
                       {items.slice(0, MAX_TIMES_PER_ROUTE).map((item, index) => (
                         <time
-                          key={item.trip_id}
+                          key={`${item.trip_id}-${item.arrival_time}`}
                           dateTime={item.arrival_time}
                           title={timeLabel(item.arrival_time)}
                           className={index === 0 ? "arrival-row__next" : undefined}
                         >
                           {item.minutes_away === 0 ? "Now" : `${item.minutes_away} min`}
+                          {item.express && " exp"}
                         </time>
                       ))}
                     </span>

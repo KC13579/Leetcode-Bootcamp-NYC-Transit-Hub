@@ -92,10 +92,17 @@ reroute endpoint. Place autocomplete/detail calls accept a shared `session_token
   remains unknown, because an outage-only feed cannot prove normal operation.
   `accessible` describes the station's static ADA design; it does not guarantee
   an available step-free path. Partial station accessibility remains null.
-- Reroutes retain individual trip IDs. Only explicit SKIPPED updates identify
-  skipped stops; missing updates do not. Added stops require an exact scheduled
-  trip match. Listed future stops are partial evidence rather than a guaranteed
-  complete stopping pattern. Stale or insufficient evidence stays unknown.
+- Realtime trip IDs are the scheduled ID without its prefix, sometimes truncated.
+  Reroutes match them for the right service day, then fall back to the line's usual
+  patterns. A skip is inferred only between the first and last scheduled stations
+  still listed. Trips without one clear answer are returned as unknown.
+- MTA leaves alert effect and cause unset. Alert types come from the Mercury
+  extension (1001, field 3); wording is a fallback for untyped alerts only.
+- Arrivals read every realtime feed, because late-night and rerouted trains appear
+  outside a station's daytime lines.
+- If MTA fails briefly, an expired copy may be served: up to 2 minutes for realtime
+  data and 24 hours for static data. Alert freshness uses the real download time.
+- Google-backed endpoints are rate limited per client address, in one process.
 - Trip impact checks match line, known station endpoints, compatible direction
   IDs and time windows. Unresolved intermediate-stop overlap is marked unknown,
   not asserted to affect a precise segment. Google headsign text is not treated

@@ -1,12 +1,14 @@
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
-from backend.app.controllers.dependencies import PlaceDependency
+from backend.app.controllers.dependencies import PlaceDependency, limit_places
 from backend.app.models.planning import PlaceDetails, PlaceSuggestion
 
 router = APIRouter(
     prefix="/places",
     tags=["Places"],
+    dependencies=[Depends(limit_places)],
     responses={
+        429: {"description": "Too many requests from this client."},
         503: {
             "description": "Place search is unavailable until its external service is configured."
         }

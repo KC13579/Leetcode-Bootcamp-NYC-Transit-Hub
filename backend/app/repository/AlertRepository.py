@@ -22,7 +22,8 @@ class AlertRepository:
         payload = await self.client.get_feed("camsys%2Fsubway-alerts")
         # The feed header only changes when MTA publishes a change, so a quiet
         # feed can carry an old timestamp. Record when it was last downloaded.
-        self.checked_at = datetime.now(UTC)
+        # A stale copy served during an outage keeps its original download time.
+        self.checked_at = self.client.feed_fetched_at("camsys%2Fsubway-alerts")
         try:
             message = gtfs_realtime_pb2.FeedMessage()
             message.ParseFromString(payload)
