@@ -60,10 +60,13 @@ npm run dev
 
 Open `http://localhost:5173`. The app has three tabs:
 
-- **Plan**: subway map, station or address search, route options and a route map.
+- **Plan**: subway map, station or address search, departure or arrival time, route
+  options with alert impacts and alternatives, a route map, and nearby stations.
 - **Status**: live status for every line, rider-friendly alert explanations,
   and reroute / skipped-stop evidence for each line.
 - **Saved**: saved stations and lines, plus sign-in when Firebase is configured.
+
+Run frontend tests with `npm test`. CI runs both test suites and the build.
 
 Station pages show live arrivals, elevator/escalator status and alerts.
 
@@ -71,5 +74,5 @@ Station pages show live arrivals, elevator/escalator status and alerts.
 
 | Feature | What to configure | Without it |
 | --- | --- | --- |
-| Real trip planning and address search | `GOOGLE_MAPS_API_KEY` in `backend/.env` | Station-to-station demo routes, clearly labeled |
+| Real trip planning and address search | `GOOGLE_MAPS_API_KEY` in `backend/.env` | Station-to-station demo routes, clearly labeled, in development builds only (or with `VITE_ENABLE_DEMO_TRIPS=true`) |
 | Accounts that sync saved items | `FIREBASE_PROJECT_ID` and credentials in `backend/.env`, plus the `VITE_FIREBASE_*` values in `frontend/.env` (see `frontend/.env.example`) | Saved items are kept on the device |
