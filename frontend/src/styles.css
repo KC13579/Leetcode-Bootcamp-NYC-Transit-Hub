@@ -1694,3 +1694,67 @@ main.main--map {
 .detail-card > .trip-map {
   margin: 0 20px 16px;
 }
+
+/* ---- Trip timing ---- */
+
+.trip-timing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+
+.trip-timing select,
+.trip-timing input {
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--surface-raised);
+  font: inherit;
+  font-size: 15px;
+}
+
+.trip-timing__zone {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.trip-timing .text-button {
+  margin-left: auto;
+}
+
+/* ---- Nearby stations ---- */
+
+.nearby-list,
+.nearby-trains {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nearby-card {
+  padding: 16px 0;
+  border-top: 1px solid var(--border-soft);
+}
+
+.nearby-list {
+  margin-top: 16px;
+}
+
+.nearby-card > p {
+  margin: 10px 0 6px;
+}
+
+.nearby-trains li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.nearby-trains li > strong {
+  margin-left: auto;
+}

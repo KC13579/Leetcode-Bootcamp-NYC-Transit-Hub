@@ -1,20 +1,27 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { getAlerts, getServiceStatus, getStations, planTrip } from "./api/client";
+import { getServiceStatus, getStations, getTripImpacts, planTrip } from "./api/client";
 import BottomNav from "./components/BottomNav";
 import LineDetails from "./components/LineDetails";
+import NearbyStations from "./components/NearbyStations";
 import RouteOptions from "./components/RouteOptions";
 import SavedPanel from "./components/SavedPanel";
+import ServiceAlerts from "./components/ServiceAlerts";
 import ServiceStatus from "./components/ServiceStatus";
 import StationDetails from "./components/StationDetails";
 import StationPicker from "./components/StationPicker";
 import TransitMap from "./components/TransitMap";
 import TripDetails from "./components/TripDetails";
+import TripTiming from "./components/TripTiming";
 import { createMockTrips } from "./data/mockTrips";
 import { adaptPlannedTrips } from "./data/tripAdapter";
 import { useFavorites } from "./state/favorites";
+import { newYorkDate, timeOptions } from "./utils/time";
+import { alertsFromStatus, suggestAlternative, tripNotices } from "./utils/trips";
 
 const STATUS_REFRESH_MS = 60_000;
+// Demo routes are invented, so they never appear in a production build by accident.
+const DEMO_TRIPS = import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_TRIPS === "true";
 const TAB_ROOTS = { plan: "search", status: "status", saved: "saved" };
 
 function useServiceStatus() {
@@ -44,17 +51,16 @@ function useServiceStatus() {
 const locationOf = (item) =>
   item.kind === "place" ? { place_id: item.place_id } : { station_id: item.id };
 
-import ServiceAlerts from "./components/ServiceAlerts";
-
 export default function App() {
   const { favorites } = useFavorites();
   const [stations, setStations] = useState([]);
   const [stationsLoading, setStationsLoading] = useState(true);
   const [stationsError, setStationsError] = useState(false);
-  const [alerts, setAlerts] = useState([]);
   const [origin, setOrigin] = useState(null);
   const [destination, setDestination] = useState(null);
   const [plan, setPlan] = useState({ status: "idle", trips: [], notice: null });
+  const [timing, setTiming] = useState({ mode: "now", day: "", time: "" });
+  const planRequest = useRef(0);
   const { state: serviceStatus, reload: reloadStatus } = useServiceStatus();
 
   // Each tab keeps its own page stack so switching tabs never loses your place.
@@ -109,76 +115,65 @@ export default function App() {
     };
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    getAlerts()
-      .then((data) => {
-        if (active) setAlerts(data);
-      })
-      .catch(() => {
-        if (active) setAlerts([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  // Status is polled every minute and already carries every alert.
+  const alerts = useMemo(() => alertsFromStatus(serviceStatus.data), [serviceStatus.data]);
 
-  const trips = useMemo(
-    () =>
-      plan.trips.map((trip) => {
-        const matchingAlerts = alerts.filter((alert) =>
-          alert.routes.some((route) => trip.lines.includes(route)),
-        );
-        return {
-          ...trip,
-          alerts: matchingAlerts,
-          alertLines: Array.from(
-            new Set(
-              matchingAlerts.flatMap((alert) =>
-                alert.routes.filter((route) => trip.lines.includes(route)),
-              ),
-            ),
-          ),
-        };
-      }),
-    [plan.trips, alerts],
-  );
+  const trips = useMemo(() => {
+    const withNotices = plan.trips.map((trip) => ({ ...trip, notices: tripNotices(trip, alerts) }));
+    return withNotices.map((trip) => ({ ...trip, alternative: suggestAlternative(trip, withNotices) }));
+  }, [plan.trips, alerts]);
 
   const savedStationIds = favorites.filter((item) => item.kind === "station").map((item) => item.target_id);
   const savedRoutes = favorites.filter((item) => item.kind === "route").map((item) => item.target_id);
   const problemLines = (serviceStatus.data ?? []).filter((item) =>
-    ["Delays", "Rerouted", "Suspended"].includes(item.status),
+    ["Delays", "Rerouted", "Part Suspended", "Suspended"].includes(item.status),
   ).length;
 
   const sameStation = origin && destination && origin.id === destination.id;
-  const canPlan = origin && destination && !sameStation;
+  const canPlan = origin && destination && !sameStation && (timing.mode === "now" || timeOptions(timing.day).some((option) => option.value === timing.time));
 
   async function submitPlan(event) {
     event.preventDefault();
     if (!canPlan) return;
+    const requestId = ++planRequest.current;
+    // Editing and planning again must not be overwritten by an older, slower answer.
+    const update = (next) => {
+      if (planRequest.current === requestId) setPlan(next);
+    };
     push({ view: "options" });
-    setPlan({ status: "loading", trips: [], notice: null });
+    update({ status: "loading", trips: [], notice: null });
     try {
-      const response = await planTrip(locationOf(origin), locationOf(destination));
+      const at = timing.mode === "now" ? null : newYorkDate(timing.day, timing.time).toISOString();
+      const when =
+        timing.mode === "arrive" ? { arrival_time: at } : timing.mode === "depart" ? { departure_time: at } : {};
+      const response = await planTrip(locationOf(origin), locationOf(destination), when);
       const planned = adaptPlannedTrips(response, origin, destination);
-      setPlan({
+      const ready = {
         status: "ready",
         trips: planned,
         notice: planned.length ? null : "No transit routes were found between these places.",
-      });
+      };
+      update(ready);
+      const impacts = await Promise.all(
+        planned.map((trip) => getTripImpacts(trip.route, trip.departureTime).catch(() => null)),
+      );
+      update({ ...ready, trips: planned.map((trip, index) => ({ ...trip, impacts: impacts[index] })) });
     } catch (error) {
       const bothStations = origin.kind !== "place" && destination.kind !== "place";
-      if (error.status === 503 && bothStations) {
-        setPlan({
+      if (DEMO_TRIPS && error.code === "google_not_configured" && bothStations) {
+        update({
           status: "ready",
           trips: createMockTrips(origin, destination),
           notice: "Demo routes: live trip planning turns on when the server has a Google Maps key.",
         });
       } else {
-        setPlan({
+        update({
           status: "error",
           trips: [],
-          notice: error.detail || "Routes could not be planned right now. Please try again.",
+          notice:
+            error.code === "google_not_configured"
+              ? "Trip planning is not available on this server."
+              : error.detail || "Routes could not be planned right now. Please try again.",
         });
       }
     }
@@ -192,6 +187,10 @@ export default function App() {
   const openStation = (station) => push({ view: "station", station });
   const openLine = (route) => push({ view: "line", route });
   const editTrip = () => setStacks((current) => ({ ...current, plan: [{ view: "search" }] }));
+
+  const replaceTop = (next) =>
+    setStacks((current) => ({ ...current, [tab]: [...current[tab].slice(0, -1), next] }));
+  const selectedTrip = page.view === "details" ? trips.find((trip) => trip.id === page.tripId) : null;
 
   const isMapPage = page.view === "search";
 
@@ -274,6 +273,13 @@ export default function App() {
                     </div>
                   )}
 
+                  <div className="trip-timing">
+                    <TripTiming timing={timing} onChange={setTiming} />
+                    <button type="button" className="text-button text-button--small" onClick={() => push({ view: "nearby" })}>
+                      Near me
+                    </button>
+                  </div>
+
                   {sameStation && (
                     <p className="form-error">Start and destination must be different.</p>
                   )}
@@ -285,7 +291,7 @@ export default function App() {
                 </>
               )}
               </form>
-              <ServiceAlerts />
+              <ServiceAlerts alerts={alerts} state={serviceStatus} onReload={reloadStatus} />
             </div>
           </section>
         )}
@@ -297,13 +303,23 @@ export default function App() {
             trips={trips}
             status={plan.status}
             notice={plan.notice}
-            onSelect={(trip) => push({ view: "details", trip })}
+            onSelect={(trip) => push({ view: "details", tripId: trip.id })}
             onModify={editTrip}
           />
         )}
 
-        {page.view === "details" && (
-          <TripDetails trip={page.trip} onBack={back} onEdit={editTrip} />
+        {page.view === "details" && selectedTrip && (
+          <TripDetails
+            key={selectedTrip.id}
+            trip={selectedTrip}
+            onBack={back}
+            onEdit={editTrip}
+            onSelect={(trip) => replaceTop({ view: "details", tripId: trip.id })}
+          />
+        )}
+
+        {page.view === "nearby" && (
+          <NearbyStations stations={stations} onBack={back} onOpenStation={openStation} />
         )}
 
         {page.view === "station" && (

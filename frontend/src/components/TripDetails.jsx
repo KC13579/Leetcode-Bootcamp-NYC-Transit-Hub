@@ -1,15 +1,9 @@
-import { lineColor } from "../data/mockTrips";
-import { cleanAlertText } from "../utils/alerts";
+import { lineColor } from "../data/lines";
+import { timeLabel } from "../utils/time";
 import LineBadge from "./LineBadge";
 import TransitIcon from "./TransitIcon";
 import TripMap from "./TripMap";
-
-function timeLabel(value) {
-  return new Date(value).toLocaleTimeString([], {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
+import TripNotices from "./TripNotices";
 
 function StepMarker({ step }) {
   if (step.type === "subway") {
@@ -22,7 +16,7 @@ function StepMarker({ step }) {
   );
 }
 
-export default function TripDetails({ trip, onBack, onEdit }) {
+export default function TripDetails({ trip, onBack, onEdit, onSelect }) {
   return (
     <section className="trip-details" aria-labelledby="trip-details-title">
       <div className="detail-actions">
@@ -48,6 +42,20 @@ export default function TripDetails({ trip, onBack, onEdit }) {
         {trip.source === "demo" && (
           <p className="demo-notice">
             Demo route: times and stops are illustrative until live trip planning is connected.
+          </p>
+        )}
+
+        {trip.alternative && (
+          <p className="demo-notice">
+            Alerts may affect this trip. {trip.alternative.lines.join(" → ") || "Another option"} takes{" "}
+            {trip.alternative.duration} min with no service alerts.{" "}
+            <button
+              type="button"
+              className="text-button text-button--small"
+              onClick={() => onSelect(trip.alternative)}
+            >
+              See that route
+            </button>
           </p>
         )}
 
@@ -135,18 +143,10 @@ export default function TripDetails({ trip, onBack, onEdit }) {
         </div>
       </div>
 
-      {trip.alerts.length > 0 && (
+      {trip.notices.length > 0 && (
         <div className="trip-alerts">
           <h2>Service alerts</h2>
-          {trip.alerts.map((alert) => (
-            <article key={alert.id}>
-              <div>
-                <span aria-hidden="true">!</span>
-                <strong>{alert.routes.filter((route) => trip.lines.includes(route)).join(", ")}</strong>
-              </div>
-              <p>{cleanAlertText(alert.title)}</p>
-            </article>
-          ))}
+          <TripNotices notices={trip.notices} />
         </div>
       )}
     </section>

@@ -64,10 +64,37 @@ function segmentToStep(segment, index, segments) {
   };
 }
 
+/**
+ * Door-to-door times. Google only dates the transit legs, so the walk before the
+ * first one and after the last one is added on.
+ */
+export function tripTimes(route, now = Date.now()) {
+  const { segments } = route;
+  const total = (items) => items.reduce((sum, item) => sum + item.duration_seconds, 0);
+  const first = segments.findIndex((segment) => segment.departure_time);
+  const last = segments.findLastIndex((segment) => segment.arrival_time);
+
+  let departure = now;
+  if (first !== -1) {
+    departure = Date.parse(segments[first].departure_time) - total(segments.slice(0, first)) * 1000;
+  }
+  let arrival = departure + route.duration_seconds * 1000;
+  if (last !== -1) {
+    arrival = Date.parse(segments[last].arrival_time) + total(segments.slice(last + 1)) * 1000;
+  }
+  return {
+    departureTime: new Date(departure).toISOString(),
+    arrivalTime: new Date(arrival).toISOString(),
+  };
+}
+
 export function adaptPlannedTrips(response, origin, destination) {
   const routes = response?.routes ?? [];
   const fastest = Math.min(...routes.map((route) => route.duration_seconds));
   const fewestTransfers = Math.min(...routes.map((route) => route.transfer_count));
+  const fastestTransfers = Math.min(
+    ...routes.filter((route) => route.duration_seconds === fastest).map((route) => route.transfer_count),
+  );
   const now = Date.now();
 
   return routes.map((route, index) => {
@@ -79,15 +106,11 @@ export function adaptPlannedTrips(response, origin, destination) {
     const walking = segments
       .filter((segment) => segment.mode === "walking")
       .reduce((total, segment) => total + segment.duration_seconds, 0);
-    const departureTime =
-      segments.find((segment) => segment.departure_time)?.departure_time ?? new Date(now).toISOString();
-    const arrivalTime =
-      [...segments].reverse().find((segment) => segment.arrival_time)?.arrival_time ??
-      new Date(new Date(departureTime).getTime() + route.duration_seconds * 1000).toISOString();
+    const { departureTime, arrivalTime } = tripTimes(route, now);
 
     let label = `Option ${index + 1}`;
     if (route.duration_seconds === fastest) label = "Fastest";
-    else if (route.transfer_count === fewestTransfers) label = "Fewer transfers";
+    else if (route.transfer_count === fewestTransfers && fewestTransfers < fastestTransfers) label = "Fewer transfers";
 
     return {
       id: `planned-${index}`,
@@ -102,6 +125,7 @@ export function adaptPlannedTrips(response, origin, destination) {
       origin,
       destination,
       steps,
+      route,
       path: decodePolyline(route.polyline),
     };
   });

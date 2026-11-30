@@ -14,6 +14,15 @@ function AccountCard() {
 
   async function submit(event) {
     event.preventDefault();
+    // Checked here because the browser's own messages follow its language.
+    if (!/^\S+@\S+$/.test(email.trim())) {
+      setError("Enter a valid email address.");
+      return;
+    }
+    if (password.length < 6) {
+      setError("Use a password with at least 6 characters.");
+      return;
+    }
     setBusy(true);
     setError(await signIn(email.trim(), password, mode === "create"));
     setBusy(false);
@@ -56,7 +65,7 @@ function AccountCard() {
       <p className="station-section__summary">
         Sign in to keep your saved stations and lines on every device.
       </p>
-      <form className="account-form" onSubmit={submit}>
+      <form className="account-form" onSubmit={submit} noValidate>
         <label>
           Email
           <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />

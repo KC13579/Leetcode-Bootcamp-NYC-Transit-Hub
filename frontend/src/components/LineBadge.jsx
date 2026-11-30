@@ -1,4 +1,4 @@
-import { lineColor, lineUsesDarkText } from "../data/mockTrips";
+import { lineColor, lineUsesDarkText } from "../data/lines";
 
 export default function LineBadge({ line }) {
   return (

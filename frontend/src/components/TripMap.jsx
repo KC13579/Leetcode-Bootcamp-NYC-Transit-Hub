@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
 
-import { lineColor } from "../data/mockTrips";
+import { lineColor } from "../data/lines";
 import { decodePolyline } from "../data/tripAdapter";
 
 function point(place) {

@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-import { getPlaceSuggestions } from "../api/client";
+import { getPlace, getPlaceSuggestions } from "../api/client";
 
 // Address and place search needs the Google key on the server. After the first
-// 503 the picker stops asking and searches stations only.
+// "not configured" answer the picker stops asking and searches stations only.
 let placesAvailable = true;
 
-function usePlaceSuggestions(query, enabled) {
+function usePlaceSuggestions(query, enabled, sessionToken) {
   const [places, setPlaces] = useState([]);
   useEffect(() => {
     const term = query.trim();
@@ -16,10 +16,10 @@ function usePlaceSuggestions(query, enabled) {
     }
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      getPlaceSuggestions(term, { signal: controller.signal })
+      getPlaceSuggestions(term, sessionToken, { signal: controller.signal })
         .then((items) => setPlaces(items.slice(0, 4)))
         .catch((error) => {
-          if (error.status === 503) placesAvailable = false;
+          if (error.code === "google_not_configured") placesAvailable = false;
           if (error.name !== "AbortError") setPlaces([]);
         });
     }, 300);
@@ -27,8 +27,13 @@ function usePlaceSuggestions(query, enabled) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query, enabled]);
+  }, [query, enabled, sessionToken]);
   return places;
+}
+
+function newSessionToken() {
+  // randomUUID only exists on secure origins; the token just has to be unique.
+  return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 export default function StationPicker({
@@ -42,8 +47,18 @@ export default function StationPicker({
 }) {
   const [query, setQuery] = useState(value?.name || "");
   const [isOpen, setIsOpen] = useState(false);
+  const [sessionToken, setSessionToken] = useState(() => newSessionToken());
+  // Ignores place details that arrive after the rider picked something else.
+  const valueIdRef = useRef(null);
+  valueIdRef.current = value?.id ?? null;
 
+  // Typing over a chosen station clears the choice but must keep the typed text.
+  const clearedByTypingRef = useRef(false);
   useEffect(() => {
+    if (clearedByTypingRef.current) {
+      clearedByTypingRef.current = false;
+      return;
+    }
     setQuery(value?.name || "");
   }, [value]);
 
@@ -65,13 +80,14 @@ export default function StationPicker({
       .slice(0, 6);
   }, [query, stations, savedIds]);
 
-  const places = usePlaceSuggestions(query, isOpen && !value);
+  const places = usePlaceSuggestions(query, isOpen && !value, sessionToken);
 
   function handleInput(event) {
     const nextQuery = event.target.value;
     setQuery(nextQuery);
     setIsOpen(true);
     if (value && nextQuery !== value.name) {
+      clearedByTypingRef.current = true;
       onChange(null);
     }
   }
@@ -83,14 +99,23 @@ export default function StationPicker({
   }
 
   function selectPlace(place) {
-    select({
+    const item = {
       id: `place:${place.place_id}`,
       kind: "place",
       place_id: place.place_id,
       name: place.name,
       address: place.address,
       routes: [],
-    });
+    };
+    select(item);
+    setSessionToken(newSessionToken());
+    getPlace(place.place_id, sessionToken)
+      .then(({ latitude, longitude }) => {
+        if (valueIdRef.current === item.id) onChange({ ...item, latitude, longitude });
+      })
+      .catch(() => {
+        // Coordinates only improve the map; the place ID is enough to plan a trip.
+      });
   }
 
   return (

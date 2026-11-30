@@ -1,12 +1,7 @@
-import { lineColor, lineUsesDarkText } from "../data/mockTrips";
+import { lineColor, lineUsesDarkText } from "../data/lines";
+import { timeRangeLabel } from "../utils/time";
+import { affectsService } from "../utils/trips";
 import TransitIcon from "./TransitIcon";
-
-function timeLabel(value) {
-  return new Date(value).toLocaleTimeString([], {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
 
 export default function RouteOptions({ origin, destination, trips, status, notice, onSelect, onModify }) {
   return (
@@ -45,7 +40,7 @@ export default function RouteOptions({ origin, destination, trips, status, notic
               <div className="route-card__duration">
                 <strong>{trip.duration} min</strong>
                 <span>
-                  {timeLabel(trip.departureTime)} – {timeLabel(trip.arrivalTime)}
+                  {timeRangeLabel(trip.departureTime, trip.arrivalTime)}
                 </span>
               </div>
               <div className="route-card__meta">
@@ -86,10 +81,13 @@ export default function RouteOptions({ origin, destination, trips, status, notic
                 })}
             </div>
 
-            {trip.alerts.length > 0 && (
+            {trip.notices.some(affectsService) && (
               <div className="route-alert">
                 <span aria-hidden="true">!</span>
-                Alert for {trip.alertLines.join(", ")}
+                Alert for{" "}
+                {Array.from(
+                  new Set(trip.notices.filter(affectsService).flatMap((notice) => notice.lines)),
+                ).join(", ")}
               </div>
             )}
           </button>

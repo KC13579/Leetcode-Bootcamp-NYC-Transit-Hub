@@ -15,6 +15,7 @@ const CAUSES = {
 
 export const DISRUPTIONS = {
   suspension: { label: "Suspended", tone: "bad", meaning: "Trains are not running on part or all of this line." },
+  part_suspension: { label: "Part suspended", tone: "bad", meaning: "Trains are not running on part of this line." },
   reroute: { label: "Rerouted", tone: "warn", meaning: "Trains run on a different path and may skip or add stops." },
   delay: { label: "Delays", tone: "warn", meaning: "Expect longer waits and slower trips." },
   skip: { label: "Skipped stops", tone: "warn", meaning: "Some stations are bypassed. Check your stop before boarding." },
@@ -24,8 +25,9 @@ export const DISRUPTIONS = {
 
 /** Classify an alert, falling back to its wording when MTA's effect code is generic. */
 export function disruptionKind(alert) {
-  if (alert.disruption_type && alert.disruption_type !== "other") {
-    return alert.disruption_type;
+  // An official alert type is final; only untyped alerts are guessed from wording.
+  if (alert.alert_type || (alert.disruption_type && alert.disruption_type !== "other")) {
+    return DISRUPTIONS[alert.disruption_type] ? alert.disruption_type : "other";
   }
   const text = `${alert.title} ${alert.description || ""}`.toLowerCase();
   if (/suspend|not running|no [a-z0-9 ]*trains? (between|in|at)/.test(text)) return "suspension";
@@ -49,27 +51,12 @@ export function cleanAlertText(text) {
     .trim();
 }
 
-export function dateTimeLabel(value) {
-  if (!value) return null;
-  return new Date(value).toLocaleString([], {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-export function timeLabel(value) {
-  if (!value) return null;
-  return new Date(value).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-}
-
 export const STATUS_TONES = {
   "Good Service": "good",
   Delays: "warn",
   Rerouted: "warn",
   Suspended: "bad",
+  "Part Suspended": "bad",
   "Service Change": "muted",
   Unknown: "muted",
 };

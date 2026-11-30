@@ -17,7 +17,9 @@ async function request(path, { method = "GET", body, token, signal } = {}) {
     error.status = response.status;
     try {
       const payload = await response.json();
-      error.detail = payload?.detail;
+      // Validation errors return a list; only plain sentences are shown to riders.
+      if (typeof payload?.detail === "string") error.detail = payload.detail;
+      error.code = payload?.code;
     } catch {
       // Error bodies are optional; the status code is enough to react to.
     }
@@ -45,7 +47,7 @@ export function getStation(stationId, options) {
 
 export function getStationArrivals(stationId, options) {
   return fetchJson(
-    `/stations/${encodeURIComponent(stationId)}/arrivals?limit=20`,
+    `/stations/${encodeURIComponent(stationId)}/arrivals?limit=100&per_route=3`,
     options,
   );
 }
@@ -74,19 +76,35 @@ export function getRouteReroutes(route, options) {
 }
 
 /** Plan a trip. `origin` / `destination` are { station_id } or { place_id }. */
-export function planTrip(origin, destination, options) {
+export function planTrip(origin, destination, when = {}, options = {}) {
+  const time = when.arrival_time
+    ? { arrival_time: when.arrival_time }
+    : { departure_time: when.departure_time ?? new Date().toISOString() };
   return request("/trips/plan", {
     method: "POST",
-    body: { origin, destination, departure_time: new Date().toISOString() },
+    body: { origin, destination, ...time },
     ...options,
   });
 }
 
-export function getPlaceSuggestions(query, options) {
-  return fetchJson(
-    `/places/autocomplete?query=${encodeURIComponent(query)}`,
-    options,
-  );
+/** Match one planned route's segments against current alerts. */
+export function getTripImpacts(route, departureTime, options) {
+  return request("/trips/impacts", {
+    method: "POST",
+    body: { route, departure_time: departureTime },
+    ...options,
+  });
+}
+
+export function getPlaceSuggestions(query, sessionToken, options) {
+  const params = new URLSearchParams({ query, session_token: sessionToken });
+  return fetchJson(`/places/autocomplete?${params}`, options);
+}
+
+/** Fetching the chosen place closes its autocomplete billing session. */
+export function getPlace(placeId, sessionToken, options) {
+  const params = new URLSearchParams({ session_token: sessionToken });
+  return fetchJson(`/places/${encodeURIComponent(placeId)}?${params}`, options);
 }
 
 export function listFavorites(token) {

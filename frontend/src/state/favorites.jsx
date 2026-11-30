@@ -52,6 +52,8 @@ export function FavoritesProvider({ children }) {
   const [authReady, setAuthReady] = useState(!firebaseConfigured);
   const [favorites, setFavorites] = useState(readDeviceFavorites);
   const [syncError, setSyncError] = useState(null);
+  // True only once the account list loaded; until then changes stay on this device.
+  const [accountLoaded, setAccountLoaded] = useState(false);
 
   useEffect(() => {
     if (!auth) return undefined;
@@ -63,6 +65,7 @@ export function FavoritesProvider({ children }) {
 
   // Load the account's favorites after sign-in, carrying over device-only items.
   useEffect(() => {
+    setAccountLoaded(false);
     if (!user) {
       setFavorites(readDeviceFavorites());
       return undefined;
@@ -79,6 +82,7 @@ export function FavoritesProvider({ children }) {
         writeDeviceFavorites([]);
         if (active) {
           setFavorites([...remote, ...local]);
+          setAccountLoaded(true);
           setSyncError(null);
         }
       } catch (error) {
@@ -110,7 +114,7 @@ export function FavoritesProvider({ children }) {
         : [...favorites, item];
       setFavorites(next);
 
-      if (!user || syncError) {
+      if (!user || !accountLoaded) {
         writeDeviceFavorites(next);
         return;
       }
@@ -118,12 +122,17 @@ export function FavoritesProvider({ children }) {
         const token = await user.getIdToken();
         if (saved) await deleteFavorite(token, kind, targetId);
         else await saveFavorite(token, kind, targetId);
+        setSyncError(null);
       } catch {
-        setFavorites(favorites);
+        // Undo only this item so other changes made meanwhile survive.
+        setFavorites((current) => {
+          const others = current.filter((existing) => !sameItem(existing, item));
+          return saved ? [...others, item] : others;
+        });
         setSyncError("That change could not be saved. Please try again.");
       }
     },
-    [favorites, user, syncError],
+    [favorites, user, accountLoaded],
   );
 
   const signIn = useCallback(async (email, password, createAccount) => {
