@@ -44,6 +44,8 @@ function useServiceStatus() {
 const locationOf = (item) =>
   item.kind === "place" ? { place_id: item.place_id } : { station_id: item.id };
 
+import ServiceAlerts from "./components/ServiceAlerts";
+
 export default function App() {
   const { favorites } = useFavorites();
   const [stations, setStations] = useState([]);
@@ -283,6 +285,7 @@ export default function App() {
                 </>
               )}
               </form>
+              <ServiceAlerts />
             </div>
           </section>
         )}
