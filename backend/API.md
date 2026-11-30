@@ -2,7 +2,7 @@
 
 API version: 0.2.0 · Document date: November 30, 2026 · Code baseline: branch `KC`, commit `b9c6e91` plus the changes in `docs/IMPROVEMENT_PLAN.md`.
 
-This reference documents all 21 HTTP operations in the current controllers, services, request/response models, and generated OpenAPI specification. JSON examples illustrate structure only: alerts, durations, equipment states, and coordinates are not live observations. Replace example place IDs, alert IDs, trip IDs, and FCM tokens with actual values. Fixed example timestamps are for reading; use valid timezone-aware timestamps in real requests.
+This reference documents all 23 HTTP operations in the current controllers, services, request/response models, and generated OpenAPI specification. JSON examples illustrate structure only: alerts, durations, equipment states, and coordinates are not live observations. Replace example place IDs, alert IDs, trip IDs, and FCM tokens with actual values. Fixed example timestamps are for reading; use valid timezone-aware timestamps in real requests.
 
 ## 1. Conventions
 
@@ -51,7 +51,7 @@ A missing or invalid token yields 401. APIError-based 401 responses include `WWW
 | Favorites, subscriptions, device registration | Firebase project, backend credentials, Authentication, and Firestore |
 | Automated notifications | FCM, a registered device, an enabled subscription, and `NOTIFICATIONS_ENABLED=true` to start the worker; disabled by default |
 
-In the most recent runtime check, public data endpoints responded successfully; Google and Firebase were not configured. The frontend calls `/trips/plan`, then `/trips/impacts` for each option. Without a Google key it shows clearly labeled demo routes in development builds only. Push notifications have no frontend yet.
+In the most recent runtime check, public data endpoints responded successfully; Google and Firebase were not configured. The frontend plans with `/trips/itineraries`, then calls `/trips/impacts` for each option. `/trips/plan` (Google) is used only for a place without coordinates. Push notifications have no frontend yet.
 
 ## 2. Endpoint overview
 
@@ -847,6 +847,36 @@ Success: HTTP 204, with no response body.
 Endpoint-specific errors:
 
 - 422: kind is not station or route
+
+### 3.22 Plan with the route engine
+
+`POST /api/trips/itineraries`
+
+Dependencies: MTA schedules, realtime feeds and, for step-free trips, equipment feeds. Google only when a place_id is supplied. Authentication: None.
+
+Body: `origin` and `destination` (as in 3.9), optional `departure_time` or `arrival_time`, `avoid_routes` (up to 10 lines), and `step_free`. Trips can be planned for the next 60 days. Live predictions are used for trips leaving within an hour or arriving within two.
+
+Response: `itineraries` (each a TripRoute with `departure_time`, `arrival_time`, `lines`, `live`, and per-segment `stop_names`, `station_ids`, `path`, `wait_seconds`, `express`), `includes_planned_work`, `includes_live_data`, and a rider-facing `note`. An empty list is a valid answer; `note` explains it. Step-free itineraries add `elevators` and `single_points_of_failure`, the number of distinct elevators that certainly serve the trip and have no backup in MTA data. `status` is `out_of_service`, `planned_outage` (starts within 24 hours of the trip) or `no_reported_outage`, which does not mean working.
+
+```bash
+curl -s -X POST 'http://localhost:8000/api/trips/itineraries' -H 'Content-Type: application/json' -d '{"origin":{"station_id":"mta-complex:611"},"destination":{"station_id":"mta-complex:447"},"step_free":true}'
+```
+
+Errors: 404 unknown station; 422 same places, no station within walking distance, or an unsupported time; 502 unusable schedule.
+
+### 3.23 Commute calendar
+
+`POST /api/commutes/calendar`
+
+Dependencies: MTA schedules and alerts. Authentication: None.
+
+Body: `origin`, `destination`, exactly one of `arrive_by` / `depart_at` (`HH:MM`, New York), and `weekdays` (0 is Monday; default Monday to Friday).
+
+Each matching day of the next 14 has a `state`: `normal`, `slower`, `changed` (other lines are better than staying on the usual ones), `no_route`, and, where `computed` is false, `planned_work` or `no_known_work`. `extra_minutes` is the earlier start (arrive_by) or later arrival (depart_at) against the `usual` trip, and is null when not computed. `usual_lines` is the same lines on that day. `alerts` lists service changes that touch the usual trip in its direction.
+
+```bash
+curl -s -X POST 'http://localhost:8000/api/commutes/calendar' -H 'Content-Type: application/json' -d '{"origin":{"station_id":"mta-complex:447"},"destination":{"station_id":"mta-complex:611"},"arrive_by":"09:00"}'
+```
 
 ## 4. Data models
 

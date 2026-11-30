@@ -5,7 +5,7 @@ import re
 from backend.app.core.errors import APIError
 from backend.app.models import Station
 from backend.app.sources.mta.client import MTAClient
-from backend.app.sources.mta.static import parse_station_rows
+from backend.app.sources.mta.static import MTAStationRow, parse_station_rows
 
 
 class StationRepository:
@@ -16,6 +16,7 @@ class StationRepository:
         self._client = client
         self._stations: dict[str, Station] = {}
         self._stop_to_station: dict[str, str] = {}
+        self._platforms: dict[str, MTAStationRow] = {}
         self._labels: dict[str, tuple[str | None, str | None]] = {}
         self._lock = asyncio.Lock()
 
@@ -41,6 +42,7 @@ class StationRepository:
 
         stations: dict[str, Station] = {}
         aliases: dict[str, str] = {}
+        platforms: dict[str, MTAStationRow] = {}
         labels: dict[str, tuple[str | None, str | None]] = {}
         for complex_id, rows in grouped.items():
             canonical_id = f"mta-complex:{complex_id}"
@@ -84,6 +86,7 @@ class StationRepository:
             )
             stations[canonical_id] = station
             for row in rows:
+                platforms[row.stop_id] = row
                 pair = (row.north_direction_label, row.south_direction_label)
                 for suffix in ("", "N", "S"):
                     labels[f"{row.stop_id}{suffix}"] = pair
@@ -95,6 +98,7 @@ class StationRepository:
         self._stations = stations
         self._stop_to_station = aliases
         self._labels = labels
+        self._platforms = platforms
 
     def get(self, station_id: str) -> Station | None:
         """Read a canonical station from the loaded in-memory index."""
@@ -103,6 +107,26 @@ class StationRepository:
     def resolve_stop_id(self, stop_id: str) -> str | None:
         """Translate an MTA platform or parent-stop ID into a canonical station ID."""
         return self._stop_to_station.get(stop_id)
+
+    def platform(self, stop_id: str) -> MTAStationRow | None:
+        """Return the source record of a GTFS stop or of one of its N/S platforms."""
+        return self._platforms.get(stop_id) or self._platforms.get(stop_id[:-1])
+
+    def complexes(self) -> dict[str, list[str]]:
+        """Return the GTFS stops that make up each station complex."""
+        return {station.id: station.stop_ids for station in self._stations.values()}
+
+    def within(
+        self, latitude: float, longitude: float, meters: float
+    ) -> list[tuple[MTAStationRow, float]]:
+        """Return GTFS stops near a point with their straight-line distance in meters."""
+        found = [
+            (row, self._distance(latitude, longitude, row.latitude, row.longitude))
+            for row in self._platforms.values()
+        ]
+        return sorted(
+            (item for item in found if item[1] <= meters), key=lambda item: item[1]
+        )
 
     def direction_labels(self, stop_id: str) -> tuple[str | None, str | None]:
         """Return the north and south labels of one platform, not of the whole complex."""

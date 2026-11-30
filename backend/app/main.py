@@ -30,8 +30,10 @@ async def lifespan(app: FastAPI):
     app.state.services = build_services(client, google, firebase)
     app.state.place_limiter = RateLimiter(120)
     app.state.trip_limiter = RateLimiter(20)
-    worker = None
+    worker = preload = None
     try:
+        if settings.preload_schedules:
+            preload = asyncio.create_task(app.state.services.itinerary.preload())
         if settings.notifications_enabled:
             firebase.get_app()
             worker = asyncio.create_task(
@@ -41,10 +43,11 @@ async def lifespan(app: FastAPI):
             )
         yield
     finally:
-        if worker is not None:
-            worker.cancel()
-            with suppress(asyncio.CancelledError):
-                await worker
+        for task in (worker, preload):
+            if task is not None:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
         await google.close()
         await client.close()
 

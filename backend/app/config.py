@@ -12,6 +12,11 @@ class Settings:
     mta_stations_url: str
     mta_feed_base_url: str
     mta_static_gtfs_url: str
+    mta_supplemented_gtfs_url: str = (
+        "https://rrgtfsfeeds.s3.amazonaws.com/gtfs_supplemented.zip"
+    )
+    elevator_history_url: str = "https://data.ny.gov/resource/rc78-7x78.json"
+    preload_schedules: bool = True
     google_maps_api_key: str = ""
     firebase_project_id: str = ""
     firebase_credentials: str = ""
@@ -41,6 +46,14 @@ def get_settings() -> Settings:
             "MTA_STATIC_GTFS_URL",
             "https://rrgtfsfeeds.s3.amazonaws.com/gtfs_subway.zip",
         ),
+        mta_supplemented_gtfs_url=os.getenv(
+            "MTA_SUPPLEMENTED_GTFS_URL",
+            "https://rrgtfsfeeds.s3.amazonaws.com/gtfs_supplemented.zip",
+        ),
+        elevator_history_url=os.getenv(
+            "ELEVATOR_HISTORY_URL", "https://data.ny.gov/resource/rc78-7x78.json"
+        ),
+        preload_schedules=os.getenv("PRELOAD_SCHEDULES", "true").lower() == "true",
         google_maps_api_key=os.getenv("GOOGLE_MAPS_API_KEY", ""),
         firebase_project_id=os.getenv("FIREBASE_PROJECT_ID", ""),
         firebase_credentials=os.getenv("GOOGLE_APPLICATION_CREDENTIALS", ""),

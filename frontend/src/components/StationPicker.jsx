@@ -44,6 +44,7 @@ export default function StationPicker({
   savedIds = [],
   value,
   onChange,
+  stationsOnly = false,
 }) {
   const [query, setQuery] = useState(value?.name || "");
   const [isOpen, setIsOpen] = useState(false);
@@ -80,7 +81,7 @@ export default function StationPicker({
       .slice(0, 6);
   }, [query, stations, savedIds]);
 
-  const places = usePlaceSuggestions(query, isOpen && !value, sessionToken);
+  const places = usePlaceSuggestions(query, isOpen && !value && !stationsOnly, sessionToken);
 
   function handleInput(event) {
     const nextQuery = event.target.value;

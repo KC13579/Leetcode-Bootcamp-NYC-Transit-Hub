@@ -1,5 +1,6 @@
 import { lineColor } from "../data/lines";
 import { timeLabel } from "../utils/time";
+import ElevatorRisk from "./ElevatorRisk";
 import LineBadge from "./LineBadge";
 import TransitIcon from "./TransitIcon";
 import TripMap from "./TripMap";
@@ -39,12 +40,6 @@ export default function TripDetails({ trip, onBack, onEdit, onSelect }) {
           <p>{trip.origin.name} <span aria-hidden="true">→</span> {trip.destination.name}</p>
         </div>
 
-        {trip.source === "demo" && (
-          <p className="demo-notice">
-            Demo route: times and stops are illustrative until live trip planning is connected.
-          </p>
-        )}
-
         {trip.alternative && (
           <p className="demo-notice">
             Alerts may affect this trip. {trip.alternative.lines.join(" → ") || "Another option"} takes{" "}
@@ -56,6 +51,15 @@ export default function TripDetails({ trip, onBack, onEdit, onSelect }) {
             >
               See that route
             </button>
+          </p>
+        )}
+
+        {trip.source === "engine" && (
+          <p className="station-section__note trip-source-note">
+            {trip.live ? "Uses live train predictions. " : "Scheduled times. "}
+            {trip.includesPlannedWork
+              ? "Includes most planned work published by the MTA."
+              : "Planned work is not included for this date."}
           </p>
         )}
 
@@ -109,7 +113,10 @@ export default function TripDetails({ trip, onBack, onEdit, onSelect }) {
                         <strong>{step.duration} min</strong>
                       </div>
                       <p className="timeline__direction">
+                        {step.departureTime && <>{timeLabel(step.departureTime)} · </>}
                         Follow signs for {step.direction} · {step.line} platform
+                        {step.express && " · express"}
+                        {step.live && " · live"}
                       </p>
                       {step.stops.length > 2 && (
                       <details className="stop-list">
@@ -117,8 +124,8 @@ export default function TripDetails({ trip, onBack, onEdit, onSelect }) {
                           Ride {step.stops.length - 1} stops
                         </summary>
                         <ol>
-                          {step.stops.slice(1, -1).map((stop) => (
-                            <li key={stop}>{stop}</li>
+                          {step.stops.slice(1, -1).map((stop, stopIndex) => (
+                            <li key={`${stopIndex}-${stop}`}>{stop}</li>
                           ))}
                         </ol>
                       </details>
@@ -142,6 +149,8 @@ export default function TripDetails({ trip, onBack, onEdit, onSelect }) {
           </ol>
         </div>
       </div>
+
+      {trip.elevators && <ElevatorRisk trip={trip} />}
 
       {trip.notices.length > 0 && (
         <div className="trip-alerts">

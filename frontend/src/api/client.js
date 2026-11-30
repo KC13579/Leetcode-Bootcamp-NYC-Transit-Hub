@@ -87,6 +87,19 @@ export function planTrip(origin, destination, when = {}, options = {}) {
   });
 }
 
+/** Plan with our own route engine. `origin` / `destination` as for planTrip, or coordinates. */
+export function planItineraries(origin, destination, { avoidRoutes = [], stepFree = false, ...when } = {}) {
+  return request("/trips/itineraries", {
+    method: "POST",
+    body: { origin, destination, avoid_routes: avoidRoutes, step_free: stepFree, ...when },
+  });
+}
+
+/** How planned work affects one commute over the next two weeks. */
+export function getCommuteCalendar(commute, options) {
+  return request("/commutes/calendar", { method: "POST", body: commute, ...options });
+}
+
 /** Match one planned route's segments against current alerts. */
 export function getTripImpacts(route, departureTime, options) {
   return request("/trips/impacts", {

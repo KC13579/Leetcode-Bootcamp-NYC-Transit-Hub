@@ -5,6 +5,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from urllib.parse import urlencode
+
 import httpx
 
 from backend.app.config import Settings
@@ -64,6 +66,32 @@ class MTAClient:
             STATIC_STALE_SECONDS,
         )
 
+    async def get_supplemented_gtfs(self) -> bytes:
+        """Download the schedule that includes planned work for the next seven days."""
+        return await self._get(
+            self.settings.mta_supplemented_gtfs_url, 60 * 60, STATIC_STALE_SECONDS
+        )
+
+    async def get_elevator_history(self, since: str) -> list[dict]:
+        """Download average monthly elevator availability since an ISO date."""
+        query = urlencode(
+            {
+                "$select": (
+                    "equipment_code,avg(_24_hour_availability) as availability,"
+                    "count(*) as months"
+                ),
+                "$where": f"month >= '{since}T00:00:00' AND equipment_type='Elevator'",
+                "$group": "equipment_code",
+                "$limit": "5000",
+            }
+        )
+        payload = await self._get(
+            f"{self.settings.elevator_history_url}?{query}",
+            24 * 60 * 60,
+            STATIC_STALE_SECONDS,
+        )
+        return self._json_rows(payload, "MTA returned invalid elevator history.")
+
     async def get_feed(self, feed_path: str) -> bytes:
         """Download a short-lived cached MTA real-time feed."""
         url = f"{self.settings.mta_feed_base_url}/{feed_path}"
@@ -76,6 +104,11 @@ class MTAClient:
             ttl_seconds,
             REALTIME_STALE_SECONDS,
         )
+        return self._json_rows(payload, "MTA returned invalid equipment data.")
+
+    @staticmethod
+    def _json_rows(payload: bytes, problem: str) -> list[dict]:
+        """Decode a JSON array of objects or report unusable source data."""
         try:
             rows = json.loads(payload)
             if not isinstance(rows, list) or not all(
@@ -84,7 +117,7 @@ class MTAClient:
                 raise ValueError("Expected a JSON array of objects")
             return rows
         except (ValueError, TypeError) as exc:
-            raise APIError(502, "MTA returned invalid equipment data.") from exc
+            raise APIError(502, problem) from exc
 
     def feed_fetched_at(self, feed_path: str) -> datetime | None:
         """Return when a feed was really downloaded, even if a stale copy is being served."""

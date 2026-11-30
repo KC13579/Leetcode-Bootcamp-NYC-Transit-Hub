@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends
 
-from backend.app.controllers.dependencies import TripDependency, limit_trips
+from backend.app.controllers.dependencies import ItineraryDependency, TripDependency, limit_trips
+from backend.app.models.itinerary import ItineraryRequest, ItineraryResponse
 from backend.app.models.planning import (
     TripImpact,
     TripImpactRequest,
@@ -28,6 +29,14 @@ router = APIRouter(
 async def plan_trip(body: TripPlanRequest, service: TripDependency) -> TripPlanResponse:
     """Plan transit alternatives for the validated origin, destination and travel time."""
     return await service.compute_routes(body)
+
+
+@router.post("/itineraries", response_model=ItineraryResponse)
+async def plan_itineraries(
+    body: ItineraryRequest, service: ItineraryDependency
+) -> ItineraryResponse:
+    """Plan subway trips with the application's own route engine."""
+    return await service.plan(body)
 
 
 @router.post("/impacts", response_model=list[TripImpact])

@@ -11,9 +11,8 @@ function point(place) {
 }
 
 /**
- * Small map of the selected trip. Real plans draw each segment's Google polyline
- * in its line color; demo plans only know the two stations, so they draw a dashed
- * straight line between them.
+ * Small map of the selected trip. Rides are drawn in
+ * their line color: through each stop for our own plans, or along Google's polyline.
  */
 export default function TripMap({ trip }) {
   const containerRef = useRef(null);
@@ -29,7 +28,7 @@ export default function TripMap({ trip }) {
 
     const bounds = [];
     trip.steps.forEach((step) => {
-      const path = decodePolyline(step.polyline);
+      const path = step.path ?? decodePolyline(step.polyline);
       if (!path.length) return;
       bounds.push(...path);
       L.polyline(path, {

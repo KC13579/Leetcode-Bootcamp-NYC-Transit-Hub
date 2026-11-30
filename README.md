@@ -34,6 +34,8 @@ Available endpoints:
 - `GET /api/stations/{station_id}/arrivals`
 - `GET /api/alerts`
 - `GET /api/status`
+- `POST /api/trips/itineraries`
+- `POST /api/commutes/calendar`
 
 The backend reads public MTA GTFS-realtime, subway-alert and elevator feeds, and
 the MTA station list published on data.ny.gov. No MTA API key is required.
@@ -58,10 +60,12 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. The app has three tabs:
+Open `http://localhost:5173`. The app has four tabs:
 
-- **Plan**: subway map, station or address search, departure or arrival time, route
-  options with alert impacts and alternatives, a route map, and nearby stations.
+- **Plan**: subway map, station or address search, departure or arrival time, our
+  own subway route engine with live trains and planned work, step-free routes
+  with elevator dependencies, and nearby stations.
+- **Commute**: saved commutes and a two-week calendar of how planned work changes them.
 - **Status**: live status for every line, rider-friendly alert explanations,
   and reroute / skipped-stop evidence for each line.
 - **Saved**: saved stations and lines, plus sign-in when Firebase is configured.
@@ -74,5 +78,5 @@ Station pages show live arrivals, elevator/escalator status and alerts.
 
 | Feature | What to configure | Without it |
 | --- | --- | --- |
-| Real trip planning and address search | `GOOGLE_MAPS_API_KEY` in `backend/.env` | Station-to-station demo routes, clearly labeled, in development builds only (or with `VITE_ENABLE_DEMO_TRIPS=true`) |
+| Address search | `GOOGLE_MAPS_API_KEY` in `backend/.env` | Planning works between stations |
 | Accounts that sync saved items | `FIREBASE_PROJECT_ID` and credentials in `backend/.env`, plus the `VITE_FIREBASE_*` values in `frontend/.env` (see `frontend/.env.example`) | Saved items are kept on the device |

@@ -188,6 +188,14 @@ class TripService:
                     and segment.direction not in alert.direction_ids
                 ):
                     continue
+                # With the full stopping pattern, an alert at other stations is irrelevant.
+                if (
+                    segment.station_ids
+                    and alert.scope != "line"
+                    and alert.station_ids
+                    and not set(segment.station_ids) & set(alert.station_ids)
+                ):
+                    continue
                 scope = (
                     "segment"
                     if station_ids & set(alert.station_ids)

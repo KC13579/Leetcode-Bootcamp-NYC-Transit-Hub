@@ -11,6 +11,8 @@ from backend.app.service.StatusService import StatusService
 from backend.app.service.MapService import MapService
 from backend.app.service.AccessibilityService import AccessibilityService
 from backend.app.service.PlaceService import PlaceService
+from backend.app.service.CommuteService import CommuteService
+from backend.app.service.ItineraryService import ItineraryService
 from backend.app.service.TripService import TripService
 from backend.app.service.RerouteService import RerouteService
 from backend.app.service.FavoriteService import FavoriteService
@@ -107,6 +109,22 @@ def get_notification_service(request: Request) -> NotificationService:
 NotificationDependency = Annotated[
     NotificationService, Depends(get_notification_service)
 ]
+
+
+def get_itinerary_service(request: Request) -> ItineraryService:
+    """Return the shared route-engine service for this request."""
+    return request.app.state.services.itinerary
+
+
+ItineraryDependency = Annotated[ItineraryService, Depends(get_itinerary_service)]
+
+
+def get_commute_service(request: Request) -> CommuteService:
+    """Return the shared commute service for this request."""
+    return request.app.state.services.commute
+
+
+CommuteDependency = Annotated[CommuteService, Depends(get_commute_service)]
 
 
 def _client_host(request: Request) -> str:

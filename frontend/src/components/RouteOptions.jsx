@@ -1,6 +1,7 @@
 import { lineColor, lineUsesDarkText } from "../data/lines";
 import { timeRangeLabel } from "../utils/time";
 import { affectsService } from "../utils/trips";
+import { ElevatorSummary } from "./ElevatorRisk";
 import TransitIcon from "./TransitIcon";
 
 export default function RouteOptions({ origin, destination, trips, status, notice, onSelect, onModify }) {
@@ -45,6 +46,7 @@ export default function RouteOptions({ origin, destination, trips, status, notic
               </div>
               <div className="route-card__meta">
                 <span className="route-card__label">{trip.label}</span>
+                {trip.live && <span className="status-chip status-chip--good">Live</span>}
                 <span className="icon-time">
                   <TransitIcon type="walk" size={15} />
                   {trip.walking} min
@@ -81,6 +83,7 @@ export default function RouteOptions({ origin, destination, trips, status, notic
                 })}
             </div>
 
+            {trip.elevators && <ElevatorSummary trip={trip} />}
             {trip.notices.some(affectsService) && (
               <div className="route-alert">
                 <span aria-hidden="true">!</span>
