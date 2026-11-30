@@ -128,7 +128,11 @@ architectural layer.
 
 ## Current Status
 
-Trip planning, live arrivals, service status, reroute evidence,
+The project is positioned as Plan B: it tells riders what could break
+a trip and what to do next (see `docs/PLAN_B_PLAN.md`).
+
+Trip planning with our own route engine, a commute calendar, elevator
+dependencies, live arrivals, service status, reroute evidence,
 accessibility, nearby stations and favorites are implemented. The map
 uses Leaflet and OpenStreetMap instead of Google Maps JavaScript.
 Push notifications exist in the backend only.

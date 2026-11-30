@@ -62,6 +62,8 @@ All paths have the `/api` prefix.
 | GET /alerts | Structured service alerts with cause, scope and freshness | Alert / Alert / Alert |
 | GET /status | Per-line alert aggregation | Status / Status / shared AlertService |
 | POST /trips/plan | Google TRANSIT alternatives with walking/transit steps | Trip / Trip / Trip |
+| POST /trips/itineraries | Own route engine: live trains, planned work, step-free access | Trip / Itinerary / Timetable, Elevator |
+| POST /commutes/calendar | Two-week effect of planned work on one commute | Commute / Commute / Timetable |
 | POST /trips/impacts | Segment-level time and disruption matching | Trip / Trip / shared AlertService |
 | GET /places/autocomplete | NYC-biased place suggestions | Place / Place / Place |
 | GET /places/{place_id} | Place name, address and coordinates | Place / Place / Place |
@@ -100,6 +102,9 @@ reroute endpoint. Place autocomplete/detail calls accept a shared `session_token
   extension (1001, field 3); wording is a fallback for untyped alerts only.
 - Arrivals read every realtime feed, because late-night and rerouted trains appear
   outside a station's daytime lines.
+- The route engine loads the regular and the supplemented schedule at startup
+  (`PRELOAD_SCHEDULES`), about 120 MB of memory. Planned work is claimed only for
+  the seven days the supplemented schedule covers. See `docs/PLAN_B_PLAN.md`.
 - If MTA fails briefly, an expired copy may be served: up to 2 minutes for realtime
   data and 24 hours for static data. Alert freshness uses the real download time.
 - Google-backed endpoints are rate limited per client address, in one process.
